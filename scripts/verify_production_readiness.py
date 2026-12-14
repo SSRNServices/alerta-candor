@@ -373,7 +373,7 @@ class AuditRunner:
                 'value': case['value'],
                 'text': case['text'],
                 'tags': ['audit', 'synthetic'],
-                'origin': 'cacti-thold-poller',
+                'origin': case['resource'].split(':', 1)[0],
                 'type': 'cactiTholdAlert',
             }
             c1, r1, _ = http_json(f'{self.api_url}/alert', method='POST', headers=self.key_headers(), payload=open_payload)

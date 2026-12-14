@@ -140,15 +140,50 @@ class PollerTests(unittest.TestCase):
         self.assertEqual(dev_restoral['origin'], 'OLT-ROHINI-01')
 
     def test_origin_falls_back_when_host_empty(self):
-        payload = build_alerta_payload({
+        # 1. Empty host in HTML table row extracts hostname from threshold string
+        html = """
+        <html><body><table>
+          <tr>
+            <td></td>
+            <td>Interface - Status [int_status] SK-BROADBAND - Status - GigabitEthernet0/0/2 - VLAN-367</td>
+            <td>2026-12-14 14:20:00</td>
+            <td>1.5</td>
+            <td>2</td>
+            <td>Alarm</td>
+            <td>High/Low</td>
+            <td>PORT-DOWN: SK-BROADBAND GigabitEthernet0/0/2</td>
+          </tr>
+        </table></body></html>
+        """
+        entries = parse_thold_log_html(html, timedelta(hours=5, minutes=30))
+        self.assertEqual(len(entries), 1)
+        iface_payload = build_alerta_payload(entries[0])
+        self.assertEqual(iface_payload['origin'], 'SK-BROADBAND')
+        self.assertEqual(iface_payload['resource'], 'SK-BROADBAND:GigabitEthernet0/0/2')
+        self.assertEqual(iface_payload['attributes']['cactiHost'], 'SK-BROADBAND')
+        self.assertEqual(iface_payload['attributes']['sourcePoller'], 'cacti-thold-poller')
+
+        # 2. Poller-name host falls back to resource prefix or threshold host
+        res_payload = build_alerta_payload({
+            'host': 'cacti-thold-poller',
+            'resource': 'SK-BROADBAND:GigabitEthernet0/0/5',
+            'threshold': 'CPU Utilization',
+            'status': 'Alarm',
+            'utc_time': datetime(2026, 12, 14, 10, 0, 0),
+        })
+        self.assertEqual(res_payload['origin'], 'SK-BROADBAND')
+        self.assertNotEqual(res_payload['origin'], 'cacti-thold-poller')
+
+        # 3. Unparseable host falls back to 'unknown-host', never 'cacti-thold-poller'
+        unknown_payload = build_alerta_payload({
             'host': '   ',
             'threshold': 'CPU Utilization',
             'status': 'Alarm',
             'utc_time': datetime(2026, 12, 14, 10, 0, 0),
         })
-        self.assertEqual(payload['origin'], 'cacti-thold-poller')
-        self.assertEqual(payload['attributes']['cactiHost'], 'cacti-host')
-        self.assertEqual(payload['attributes']['sourcePoller'], 'cacti-thold-poller')
+        self.assertEqual(unknown_payload['origin'], 'unknown-host')
+        self.assertEqual(unknown_payload['attributes']['cactiHost'], 'unknown-host')
+        self.assertEqual(unknown_payload['attributes']['sourcePoller'], 'cacti-thold-poller')
 
     def test_severity_mapping(self):
         self.assertEqual(map_severity('Alarm', alarm_severity='critical'), 'critical')

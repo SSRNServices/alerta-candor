@@ -27,6 +27,7 @@ LOG = logging.getLogger('cacti-poller')
 PLACEHOLDER_USERS = {'', 'your_cacti_username'}
 PLACEHOLDER_PASSWORDS = {'', 'your_cacti_password'}
 KNOWN_THOLD_STATUSES = {'Alarm', 'Restoral', 'Warning', 'Re-Alert', 'Trigger', 'Triggered', 'Normal'}
+INVALID_HOST_VALUES = {'', 'cacti-thold-poller', 'cacti-poller', 'cacti-host', 'unknown-host'}
 MAX_SEEN_FINGERPRINTS = 5000
 
 
@@ -138,7 +139,11 @@ def parse_thold_log_html(html: str, tz_offset: timedelta) -> List[Dict[str, Any]
         if status_idx is None:
             continue
 
-        host = cols[status_idx - 5]
+        host = extract_host({
+            'host': cols[status_idx - 5],
+            'threshold': cols[status_idx - 4],
+            'desc': cols[status_idx + 2] if len(cols) > status_idx + 2 else cols[status_idx - 4],
+        })
         threshold = cols[status_idx - 4]
         ts_raw = cols[status_idx - 3]
         alarm_val = cols[status_idx - 2]
@@ -229,8 +234,40 @@ def map_severity(status_text: str, row_class: str = '', alarm_severity: str = 'w
     return alarm_severity
 
 
+def extract_host(entry: Dict[str, Any]) -> str:
+    """Resolve the real Cacti device hostname from table host, resource, or threshold text."""
+    raw_host = (entry.get('host') or '').strip()
+    if raw_host and raw_host.lower() not in INVALID_HOST_VALUES:
+        return raw_host
+
+    raw_resource = (entry.get('resource') or '').strip()
+    if ':' in raw_resource:
+        res_host = raw_resource.split(':', 1)[0].strip()
+        if res_host and res_host.lower() not in INVALID_HOST_VALUES:
+            return res_host
+
+    threshold = (entry.get('threshold') or '').strip()
+    desc = (entry.get('desc') or '').strip()
+
+    # Pattern: "Interface - Status [int_status] SK-BROADBAND - Status - GigabitEthernet0/0/2 ..."
+    iface_match = re.search(r'\[[^\]]+\]\s*([^\s].*?)\s+-\s+Status\s+-', threshold, re.IGNORECASE)
+    if iface_match:
+        candidate = iface_match.group(1).strip()
+        if candidate and candidate.lower() not in INVALID_HOST_VALUES:
+            return candidate
+
+    # Pattern: "Device status - OLT-ROHINI-01 (10.227.42.18)"
+    dev_match = re.search(r'(?:device|host)\s+status\s*-\s*([^\s(]+)', f'{threshold} {desc}', re.IGNORECASE)
+    if dev_match:
+        candidate = dev_match.group(1).strip()
+        if candidate and candidate.lower() not in INVALID_HOST_VALUES:
+            return candidate
+
+    return 'unknown-host'
+
+
 def derive_resource_and_event(host: str, threshold: str, desc: str = '') -> Tuple[str, str, str]:
-    host_clean = (host or 'cacti-host').strip()
+    host_clean = (host or 'unknown-host').strip()
     thresh_clean = (threshold or '').strip()
     alarm_severity, event_name = classify_threshold_event(thresh_clean, desc)
 
@@ -258,9 +295,8 @@ def entry_fingerprint(entry: Dict[str, Any]) -> str:
 
 
 def build_alerta_payload(entry: Dict[str, Any]) -> Dict[str, Any]:
-    raw_host = (entry.get('host') or '').strip()
-    host = raw_host or 'cacti-host'
-    origin = raw_host or 'cacti-thold-poller'
+    host = extract_host(entry)
+    origin = host
     threshold = entry.get('threshold') or 'Cacti Thold Event'
     desc = entry.get('desc') or threshold
     raw_status = entry.get('status') or 'Alarm'
