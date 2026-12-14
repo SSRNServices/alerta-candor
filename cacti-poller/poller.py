@@ -258,7 +258,9 @@ def entry_fingerprint(entry: Dict[str, Any]) -> str:
 
 
 def build_alerta_payload(entry: Dict[str, Any]) -> Dict[str, Any]:
-    host = entry.get('host') or 'cacti-host'
+    raw_host = (entry.get('host') or '').strip()
+    host = raw_host or 'cacti-host'
+    origin = raw_host or 'cacti-thold-poller'
     threshold = entry.get('threshold') or 'Cacti Thold Event'
     desc = entry.get('desc') or threshold
     raw_status = entry.get('status') or 'Alarm'
@@ -279,11 +281,12 @@ def build_alerta_payload(entry: Dict[str, Any]) -> Dict[str, Any]:
         'value': curr_val or raw_status,
         'text': desc,
         'tags': ['cacti', 'thold', f'cacti_status:{status_slug}'],
-        'origin': 'cacti-thold-poller',
+        'origin': origin,
         'type': 'cactiTholdAlert',
         'createTime': entry['utc_time'].strftime('%Y-%m-%dT%H:%M:%S.000Z'),
         'attributes': {
             'cactiHost': host,
+            'sourcePoller': 'cacti-thold-poller',
             'threshold': threshold,
             'cactiStatus': raw_status,
             'cactiTimestamp': entry.get('timestamp', ''),

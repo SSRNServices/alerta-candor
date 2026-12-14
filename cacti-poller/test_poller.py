@@ -113,6 +113,8 @@ class PollerTests(unittest.TestCase):
         self.assertEqual(port_alarm['resource'], '40G-BISRAKH-POP:10GE1/0/2')
         self.assertEqual(port_alarm['event'], 'InterfaceStatus')
         self.assertEqual(port_alarm['severity'], 'major')
+        self.assertEqual(port_alarm['origin'], '40G-BISRAKH-POP')
+        self.assertEqual(port_alarm['attributes']['sourcePoller'], 'cacti-thold-poller')
         self.assertEqual(port_alarm['createTime'], '2026-12-14T08:50:21.000Z')
 
         # Device Down Alarm (critical / DeviceStatus)
@@ -120,18 +122,33 @@ class PollerTests(unittest.TestCase):
         self.assertEqual(dev_alarm['resource'], 'OLT-ROHINI-01')
         self.assertEqual(dev_alarm['event'], 'DeviceStatus')
         self.assertEqual(dev_alarm['severity'], 'critical')
+        self.assertEqual(dev_alarm['origin'], 'OLT-ROHINI-01')
+        self.assertEqual(dev_alarm['attributes']['sourcePoller'], 'cacti-thold-poller')
 
         # Port Restoral (normal / InterfaceStatus)
         port_restoral = build_alerta_payload(entries[2])
         self.assertEqual(port_restoral['resource'], '40G-BISRAKH-POP:10GE1/0/2')
         self.assertEqual(port_restoral['event'], 'InterfaceStatus')
         self.assertEqual(port_restoral['severity'], 'normal')
+        self.assertEqual(port_restoral['origin'], '40G-BISRAKH-POP')
 
         # Device Restoral (normal / DeviceStatus)
         dev_restoral = build_alerta_payload(entries[3])
         self.assertEqual(dev_restoral['resource'], 'OLT-ROHINI-01')
         self.assertEqual(dev_restoral['event'], 'DeviceStatus')
         self.assertEqual(dev_restoral['severity'], 'normal')
+        self.assertEqual(dev_restoral['origin'], 'OLT-ROHINI-01')
+
+    def test_origin_falls_back_when_host_empty(self):
+        payload = build_alerta_payload({
+            'host': '   ',
+            'threshold': 'CPU Utilization',
+            'status': 'Alarm',
+            'utc_time': datetime(2026, 12, 14, 10, 0, 0),
+        })
+        self.assertEqual(payload['origin'], 'cacti-thold-poller')
+        self.assertEqual(payload['attributes']['cactiHost'], 'cacti-host')
+        self.assertEqual(payload['attributes']['sourcePoller'], 'cacti-thold-poller')
 
     def test_severity_mapping(self):
         self.assertEqual(map_severity('Alarm', alarm_severity='critical'), 'critical')
