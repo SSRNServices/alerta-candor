@@ -1,0 +1,99 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: alerta-postgres
+    env_file:
+      - .env
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - alerta-dev-net
+
+  alerta-api:
+    build:
+      context: ./alerta-server
+      dockerfile: Dockerfile
+    container_name: alerta-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./config/alertad.conf:/app/alertad.conf:ro
+    env_file:
+      - .env
+    environment:
+      ALERTA_SVR_CONF_FILE: /app/alertad.conf
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
+      AUTH_REQUIRED: "True"
+      SIGNUP_ENABLED: "False"
+      ADMIN_USERS: ${ADMIN_USERS}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY}
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sf http://localhost:8080/_ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+    networks:
+      - alerta-dev-net
+
+  alerta-ui:
+    build:
+      context: ./alerta-webui
+      dockerfile: Dockerfile
+    container_name: alerta-ui
+    depends_on:
+      alerta-api:
+        condition: service_healthy
+    ports:
+      - "8085:80"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    networks:
+      - alerta-dev-net
+
+  cacti-poller:
+    build:
+      context: ./cacti-poller
+      dockerfile: Dockerfile
+    container_name: alerta-cacti-poller
+    depends_on:
+      alerta-api:
+        condition: service_healthy
+    env_file:
+      - .env
+    volumes:
+      - pollerdata:/data
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import os,sys,time; p='/tmp/poller_healthy'; sys.exit(0 if os.path.exists(p) and (time.time()-os.path.getmtime(p))<180 else 1)\""]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+    networks:
+      - alerta-dev-net
+
+volumes:
+  pgdata:
+  pollerdata:
+
+networks:
+  alerta-dev-net:
+    driver: bridge

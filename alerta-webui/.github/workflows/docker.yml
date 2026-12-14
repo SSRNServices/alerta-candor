@@ -1,0 +1,48 @@
+name: Docker
+
+on:
+  push:
+    branches: [ master, release/* ]
+    tags: [ '**' ]
+
+env:
+  SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+
+jobs:
+  build:
+    name: Build & Push
+    runs-on: ubuntu-latest
+
+    env:
+      REPOSITORY_URL: ghcr.io
+      IMAGE_NAME: ${{ github.repository_owner }}/alerta-webui
+
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '14'
+      - run: npm version
+      - name: Build Image
+        id: docker-build
+        run: >-
+          docker build
+          -t $IMAGE_NAME
+          -t $REPOSITORY_URL/$IMAGE_NAME:$(cat VERSION)
+          -t $REPOSITORY_URL/$IMAGE_NAME:$(git rev-parse --short HEAD)
+          -t $REPOSITORY_URL/$IMAGE_NAME:latest .
+      - name: Docker Login
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REPOSITORY_URL }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish Image
+        id: docker-push
+        run: docker push --all-tags $REPOSITORY_URL/$IMAGE_NAME
+
+      - uses: act10ns/slack@v2
+        with:
+          status: ${{ job.status }}
+          steps: ${{ toJson(steps) }}
+        if: failure()
