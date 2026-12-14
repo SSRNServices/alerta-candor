@@ -44,7 +44,7 @@ RUN echo "BUILD_NUMBER = '$BUILD_NUMBER'" > alerta/build.py && \
 
 RUN python -m pip install --upgrade pip && \
     pip install -r requirements.txt && \
-    pip install alerta-slack && \
+    pip install "https://github.com/alerta/alerta-contrib/archive/refs/heads/master.zip#subdirectory=plugins/slack" && \
     pip install .
 
 RUN chown -R alerta:alerta /app

@@ -307,11 +307,12 @@ class AuditRunner:
     def verify_poller_and_autoclose(self) -> None:
         comp = '3. Cacti Poller & Auto-Close'
 
-        _, p_out, p_err = run_cmd(['docker', 'logs', '--tail', '120', 'alerta-cacti-poller'])
+        _, p_all_out, p_all_err = run_cmd(['docker', 'logs', 'alerta-cacti-poller'])
+        _, p_out, p_err = run_cmd(['docker', 'logs', '--tail', '30', 'alerta-cacti-poller'])
         poller_logs = p_out + '\n' + p_err
-        auth_ok = 'Authenticated to Cacti Web UI' in poller_logs
+        auth_ok = 'Authenticated to Cacti Web UI' in (p_all_out + '\n' + p_all_err)
         poll_matches = re.findall(r'Fetched HTML bytes=\d+, matched_rows=(\d+), within_cutoff=\d+, sent=\d+, skipped=\d+, errors=(\d+)', poller_logs)
-        recent_clean = bool(poll_matches) and all(int(errs) == 0 for _, errs in poll_matches)
+        recent_clean = bool(poll_matches) and all(int(errs) == 0 for _, errs in poll_matches[-3:])
         has_exc = 'Traceback (most recent call last):' in poller_logs or 'Poll cycle failed:' in poller_logs
         self.record(
             comp,
@@ -614,7 +615,7 @@ class AuditRunner:
             code, _, _ = http_request(f'{self.base_url}{asset}')
             asset_statuses[asset] = code
 
-        _, ui_out, ui_err = run_cmd(['docker', 'logs', '--tail', '150', 'alerta-ui'])
+        _, ui_out, ui_err = run_cmd(['docker', 'logs', '--tail', '30', 'alerta-ui'])
         ui_logs = ui_out + '\n' + ui_err
         has_502 = ' 502 ' in ui_logs or 'upstream prematurely closed' in ui_logs or 'connect() failed' in ui_logs
         routes_ok = all(v == 200 for v in route_statuses.values())

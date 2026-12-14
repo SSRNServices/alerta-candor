@@ -40,6 +40,9 @@ services:
       ADMIN_USERS: ${ADMIN_USERS}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD}
       SECRET_KEY: ${SECRET_KEY}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      SLACK_CHANNEL: ${SLACK_CHANNEL:-#alerts}
+      DASHBOARD_URL: ${DASHBOARD_URL:-http://localhost:8085}
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/_ || exit 1"]
       interval: 10s
