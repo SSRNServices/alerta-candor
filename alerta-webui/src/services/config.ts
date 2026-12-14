@@ -24,7 +24,7 @@ class Config {
         return this.setLocalConfig(response)
       })
       .then(response => {
-        const endpoint = this.config.endpoint ? this.config.endpoint : 'http://localhost:8080'
+        const endpoint = this.config.endpoint ? this.config.endpoint : '/api'
         return this.getRemoteConfig(endpoint)
       })
       .then(response => {
