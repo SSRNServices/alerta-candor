@@ -128,25 +128,39 @@
         dense
         flat
       >
-        <v-tooltip bottom>
-          <v-btn
-            slot="activator"
-            icon
-            @click="$router.push('/incidents')"
-          >
-            <v-icon>arrow_back</v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              icon
+              v-bind="attrs"
+              v-on="on"
+              @click="$router.push('/incidents')"
+            >
+              <v-icon>arrow_back</v-icon>
+            </v-btn>
+          </template>
           <span>Back to Incidents</span>
         </v-tooltip>
 
-        <v-tooltip bottom>
-          <v-btn
-            slot="activator"
-            icon
-            @click="loadIncident"
-          >
-            <v-icon>refresh</v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              icon
+              v-bind="attrs"
+              v-on="on"
+              @click="loadIncident"
+            >
+              <v-icon>refresh</v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('Refresh') }}</span>
         </v-tooltip>
 
@@ -154,117 +168,168 @@
           <v-tooltip
             v-if="incident.status !== 'ack'"
             bottom
+            :open-delay="0"
+            :close-delay="0"
           >
-            <v-btn
-              slot="activator"
-              icon
-              @click="runAction('ack', { syncAlerts: true })"
-            >
-              <v-icon>check</v-icon>
-            </v-btn>
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                v-bind="attrs"
+                v-on="on"
+                @click="runAction('ack', { syncAlerts: true })"
+              >
+                <v-icon>check</v-icon>
+              </v-btn>
+            </template>
             <span>{{ $t('Ack') }}</span>
           </v-tooltip>
 
           <v-tooltip
             v-else
             bottom
+            :open-delay="0"
+            :close-delay="0"
           >
-            <v-btn
-              slot="activator"
-              icon
-              @click="runAction('unack', { syncAlerts: true })"
-            >
-              <v-icon>undo</v-icon>
-            </v-btn>
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                v-bind="attrs"
+                v-on="on"
+                @click="runAction('unack', { syncAlerts: true })"
+              >
+                <v-icon>undo</v-icon>
+              </v-btn>
+            </template>
             <span>{{ $t('Unack') }}</span>
           </v-tooltip>
 
           <v-tooltip
             v-if="incident.status !== 'shelved'"
             bottom
+            :open-delay="0"
+            :close-delay="0"
           >
-            <v-btn
-              slot="activator"
-              icon
-              @click="runAction('shelve', { syncAlerts: true })"
-            >
-              <v-icon>schedule</v-icon>
-            </v-btn>
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                v-bind="attrs"
+                v-on="on"
+                @click="runAction('shelve', { syncAlerts: true })"
+              >
+                <v-icon>schedule</v-icon>
+              </v-btn>
+            </template>
             <span>{{ $t('Shelve') }}</span>
           </v-tooltip>
 
           <v-tooltip
             v-else
             bottom
+            :open-delay="0"
+            :close-delay="0"
           >
-            <v-btn
-              slot="activator"
-              icon
-              @click="runAction('unshelve', { syncAlerts: true })"
-            >
-              <v-icon>restore</v-icon>
-            </v-btn>
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                v-bind="attrs"
+                v-on="on"
+                @click="runAction('unshelve', { syncAlerts: true })"
+              >
+                <v-icon>restore</v-icon>
+              </v-btn>
+            </template>
             <span>{{ $t('Unshelve') }}</span>
           </v-tooltip>
 
           <v-tooltip
             v-if="incident.status !== 'closed'"
             bottom
+            :open-delay="0"
+            :close-delay="0"
           >
-            <v-btn
-              slot="activator"
-              icon
-              @click="openCloseModal"
-            >
-              <v-icon>highlight_off</v-icon>
-            </v-btn>
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                v-bind="attrs"
+                v-on="on"
+                @click="openCloseModal"
+              >
+                <v-icon>highlight_off</v-icon>
+              </v-btn>
+            </template>
             <span>{{ $t('Close') }}</span>
           </v-tooltip>
 
           <v-tooltip
             v-else
             bottom
+            :open-delay="0"
+            :close-delay="0"
           >
-            <v-btn
-              slot="activator"
-              icon
-              @click="runAction('open', { syncAlerts: false })"
-            >
-              <v-icon>lock_open</v-icon>
-            </v-btn>
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                v-bind="attrs"
+                v-on="on"
+                @click="runAction('open', { syncAlerts: false })"
+              >
+                <v-icon>lock_open</v-icon>
+              </v-btn>
+            </template>
             <span>Reopen</span>
           </v-tooltip>
 
-          <v-tooltip bottom>
-            <v-btn
-              slot="activator"
-              icon
-              @click="deleteCurrent"
-            >
-              <v-icon>delete</v-icon>
-            </v-btn>
+          <v-tooltip
+            bottom
+            :open-delay="0"
+            :close-delay="0"
+          >
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                v-bind="attrs"
+                v-on="on"
+                @click="deleteCurrent"
+              >
+                <v-icon>delete</v-icon>
+              </v-btn>
+            </template>
             <span>{{ $t('Delete') }}</span>
           </v-tooltip>
 
-          <v-tooltip bottom>
-            <v-btn
-              slot="activator"
-              icon
-              @click="noteDialog = true"
-            >
-              <v-icon>mdi-note-plus-outline</v-icon>
-            </v-btn>
+          <v-tooltip
+            bottom
+            :open-delay="0"
+            :close-delay="0"
+          >
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                v-bind="attrs"
+                v-on="on"
+                @click="noteDialog = true"
+              >
+                <v-icon>mdi-note-plus-outline</v-icon>
+              </v-btn>
+            </template>
             <span>{{ $t('AddNote') }}</span>
           </v-tooltip>
 
-          <v-tooltip bottom>
-            <v-btn
-              slot="activator"
-              icon
-              @click="copyIncidentCode"
-            >
-              <v-icon>mdi-content-copy</v-icon>
-            </v-btn>
+          <v-tooltip
+            bottom
+            :open-delay="0"
+            :close-delay="0"
+          >
+            <template #activator="{ on, attrs }">
+              <v-btn
+                icon
+                v-bind="attrs"
+                v-on="on"
+                @click="copyIncidentCode"
+              >
+                <v-icon>mdi-content-copy</v-icon>
+              </v-btn>
+            </template>
             <span>Copy Incident ID</span>
           </v-tooltip>
         </template>
@@ -365,17 +430,27 @@
               >
                 + Add Note
               </v-btn>
-              <v-btn
-                icon
-                dark
-                small
-                title="Dismiss banner"
-                @click="noteBannerDismissed = true"
+              <v-tooltip
+                bottom
+                :open-delay="0"
+                :close-delay="0"
               >
-                <v-icon small>
-                  close
-                </v-icon>
-              </v-btn>
+                <template #activator="{ on, attrs }">
+                  <v-btn
+                    icon
+                    dark
+                    small
+                    v-bind="attrs"
+                    v-on="on"
+                    @click="noteBannerDismissed = true"
+                  >
+                    <v-icon small>
+                      close
+                    </v-icon>
+                  </v-btn>
+                </template>
+                <span>Dismiss banner</span>
+              </v-tooltip>
             </div>
           </div>
 

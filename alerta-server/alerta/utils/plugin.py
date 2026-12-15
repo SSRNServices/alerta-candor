@@ -2,6 +2,7 @@ import html
 import inspect
 import logging
 import os
+import re
 import threading
 from collections import OrderedDict
 from contextlib import contextmanager
@@ -20,6 +21,9 @@ _slack_delivery_tls = threading.local()
 _telegram_tls = threading.local()
 
 TELEGRAM_API_BASE = 'https://api.telegram.org'
+_TELEGRAM_TEMPLATE_VAR_RE = re.compile(r'\{([a-zA-Z_][a-zA-Z0-9_]*)\}')
+_HTML_BR_RE = re.compile(r'<br\s*/?>', re.IGNORECASE)
+_WHITESPACE_RE = re.compile(r'\s+')
 
 if TYPE_CHECKING:
     from typing import Iterable, Tuple  # noqa
@@ -303,6 +307,36 @@ class DynamicTelegramPlugin(PluginBase):
     def _escape_html(value: Any) -> str:
         return html.escape(str(value or ''), quote=False)
 
+    @staticmethod
+    def _clean_details(raw_text: Any) -> str:
+        text_val = str(raw_text or '').strip()
+        if not text_val:
+            return 'No details provided.'
+        text_val = _HTML_BR_RE.sub(' ', text_val)
+        text_val = _WHITESPACE_RE.sub(' ', text_val).strip()
+        return text_val or 'No details provided.'
+
+    @staticmethod
+    def _extract_host_and_interface(alert: Any) -> tuple:
+        raw_origin = (getattr(alert, 'origin', None) or '').strip()
+        raw_resource = (getattr(alert, 'resource', None) or '').strip()
+
+        if raw_origin and raw_origin.lower() != 'cacti-thold-poller':
+            host = raw_origin
+        elif ':' in raw_resource:
+            host = raw_resource.split(':', 1)[0].strip() or 'Unknown Host'
+        else:
+            host = 'Unknown Host'
+
+        if ':' in raw_resource and raw_resource.startswith(f'{host}:'):
+            interface = raw_resource[len(host) + 1:].strip() or raw_resource
+        elif ':' in raw_resource:
+            interface = raw_resource.split(':', 1)[1].strip() or raw_resource
+        else:
+            interface = raw_resource or 'N/A'
+
+        return host, interface, raw_resource or 'N/A'
+
     def _resolve_dashboard_url(self) -> str:
         cfg_url = ''
         try:
@@ -314,34 +348,54 @@ class DynamicTelegramPlugin(PluginBase):
 
     def _build_html_message(
         self,
-        alert: 'Alert',
+        alert: Any,
         status: Optional[str] = None,
         text: Optional[str] = None,
+        template: Optional[str] = None,
     ) -> str:
+        from alerta.models.plugin_config import DEFAULT_TELEGRAM_TEMPLATE
+
         effective_status = (status or getattr(alert, 'status', '') or 'open').strip().lower()
         effective_severity = (getattr(alert, 'severity', '') or 'unknown').strip().lower()
-        origin = (getattr(alert, 'origin', None) or '').strip() or (getattr(alert, 'resource', None) or 'unknown')
-        resource = (getattr(alert, 'resource', None) or '').strip() or 'N/A'
-        alert_text = (
-            text if (text is not None and str(text).strip()) else (getattr(alert, 'text', None) or '')
-        ) or 'No details provided.'
+        host, interface, raw_resource = self._extract_host_and_interface(alert)
+
+        raw_details = text if (text is not None and str(text).strip()) else (getattr(alert, 'text', None) or '')
+        details = self._clean_details(raw_details)
+        environment = (getattr(alert, 'environment', None) or '').strip() or 'Production'
+        value = (getattr(alert, 'value', None) or '').strip() or 'N/A'
         alert_id = getattr(alert, 'id', '') or ''
         alert_url = f'{self._resolve_dashboard_url()}/#/alert/{alert_id}'
 
         is_restored = effective_status == 'closed' or effective_severity in ('normal', 'ok', 'cleared')
         if is_restored:
-            header = f'🟢 <b>LINK RESTORED</b> — <b>{self._escape_html(origin)}</b>'
+            status_emoji = '✅'
+            state_title = 'LINK RESTORED'
+            end_emoji = '🎉'
         else:
-            header = f'🔴 <b>LINK DOWN</b> — <b>{self._escape_html(origin)}</b>'
+            status_emoji = '🔥'
+            state_title = 'LINK DOWN'
+            end_emoji = '🚨'
 
-        lines = [
-            header,
-            f'<b>Status:</b> {self._escape_html(effective_status.capitalize())} ({self._escape_html(effective_severity.capitalize())})',
-            f'<b>Interface / Resource:</b> {self._escape_html(resource)}',
-            f'<b>Details:</b> {self._escape_html(alert_text)}',
-            f'<a href="{html.escape(alert_url, quote=True)}">Open in Alerta</a>',
-        ]
-        return '\n'.join(lines)
+        context = {
+            'status_emoji': status_emoji,
+            'state_title': state_title,
+            'end_emoji': end_emoji,
+            'host': self._escape_html(host),
+            'status': self._escape_html(effective_status.capitalize()),
+            'severity': self._escape_html(effective_severity.capitalize()),
+            'interface': self._escape_html(interface),
+            'resource': self._escape_html(raw_resource),
+            'details': self._escape_html(details),
+            'environment': self._escape_html(environment),
+            'value': self._escape_html(value),
+            'url': html.escape(alert_url, quote=True),
+        }
+
+        chosen_template = (template or '').strip() or DEFAULT_TELEGRAM_TEMPLATE
+        return _TELEGRAM_TEMPLATE_VAR_RE.sub(
+            lambda m: context[m.group(1)] if m.group(1) in context else m.group(0),
+            chosen_template,
+        )
 
     @staticmethod
     def _record_delivery(error: Optional[str] = None) -> None:
@@ -380,7 +434,12 @@ class DynamicTelegramPlugin(PluginBase):
         if not _alert_matches_filters(alert, cfg, status=status, plugin_label='Telegram'):
             return
 
-        message_html = self._build_html_message(alert, status=status, text=text)
+        message_html = self._build_html_message(
+            alert,
+            status=status,
+            text=text,
+            template=cfg.get('message_template'),
+        )
         url = f'{TELEGRAM_API_BASE}/bot{bot_token}/sendMessage'
         payload = {
             'chat_id': chat_id,

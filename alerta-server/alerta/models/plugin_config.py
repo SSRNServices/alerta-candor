@@ -14,6 +14,14 @@ _TELEGRAM_CHAT_ID_USER_RE = re.compile(r'^@[A-Za-z0-9_]{3,}$')
 
 DEFAULT_PLUGIN_SEVERITIES: List[str] = ['critical', 'major', 'warning', 'minor', 'normal']
 DEFAULT_TELEGRAM_SEVERITIES: List[str] = ['critical', 'major', 'warning', 'normal']
+DEFAULT_TELEGRAM_TEMPLATE = (
+    '{status_emoji} <b>{state_title} — {host}</b> {end_emoji}\n\n'
+    '<b>🖥 Host:</b> <code>{host}</code>\n'
+    '<b>📊 Status:</b> {status} ({severity})\n'
+    '<b>🔌 Interface:</b> <code>{interface}</code>\n'
+    '<b>📝 Details:</b> {details}\n\n'
+    '🔗 <a href="{url}">Open in Alerta</a>'
+)
 RECOVERY_SEVERITIES = ('normal', 'cleared', 'ok')
 VALID_SEVERITIES = {
     'security',
@@ -93,6 +101,18 @@ def validate_telegram_chat_id(chat_id: Any) -> str:
             'Invalid Telegram Chat ID: must be a numeric group/channel ID '
             '(e.g. -1001234567890) or @channel_username.'
         )
+    return value
+
+
+def validate_telegram_message_template(template: Any) -> str:
+    """Validate optional custom Telegram HTML message template."""
+    if template is None:
+        return ''
+    if not isinstance(template, str):
+        raise ValueError('Telegram message_template must be a string.')
+    value = template.strip()
+    if len(value) > 4000:
+        raise ValueError('Telegram message_template must be 4000 characters or fewer.')
     return value
 
 
@@ -201,12 +221,14 @@ def serialize_plugin_row(row: Any, reveal: bool = False) -> Dict[str, Any]:
     elif row.name == 'telegram':
         bot_token = (raw_config.get('bot_token') or '').strip()
         chat_id = (raw_config.get('chat_id') or '').strip()
+        message_template = (raw_config.get('message_template') or '').strip()
         config_payload = {
             'chat_id': chat_id,
             'botTokenMasked': mask_bot_token(bot_token),
             'hasBotToken': bool(bot_token),
             'severities': list(severities),
             'environments': list(environments),
+            'message_template': message_template,
         }
         if reveal:
             config_payload['bot_token'] = bot_token

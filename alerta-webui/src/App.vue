@@ -146,9 +146,12 @@
           <template #append-outer>
             <v-tooltip
               bottom
+              :open-delay="0"
+              :close-delay="0"
             >
-              <template #activator="{ on }">
+              <template #activator="{ on, attrs }">
                 <v-icon
+                  v-bind="attrs"
                   v-on="on"
                   @click="saveSearch"
                 >
@@ -164,42 +167,66 @@
           v-if="$route.name === 'alerts'"
           v-show="isLoggedIn"
         >
-          <v-tooltip bottom>
-            <v-switch
-              slot="activator"
-              :input-value="isWatch"
-              hide-details
-              open-delay="3000"
-              @change="toggle('isWatch', $event)"
-            />
+          <v-tooltip
+            bottom
+            :open-delay="0"
+            :close-delay="0"
+          >
+            <template #activator="{ on, attrs }">
+              <div
+                v-bind="attrs"
+                v-on="on"
+              >
+                <v-switch
+                  :input-value="isWatch"
+                  hide-details
+                  @change="toggle('isWatch', $event)"
+                />
+              </div>
+            </template>
             <span>{{ $t('Watch') }}</span>
           </v-tooltip>
         </div>
 
         <v-spacer class="hidden-sm-and-down" />
 
-        <v-tooltip bottom>
-          <v-btn
-            v-show="isLoggedIn || !isAuthRequired || isAllowReadonly"
-            slot="activator"
-            icon
-            @click="toggleFullScreen"
-          >
-            <v-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              v-show="isLoggedIn || !isAuthRequired || isAllowReadonly"
+              icon
+              v-bind="attrs"
+              v-on="on"
+              @click="toggleFullScreen"
+            >
+              <v-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('FullScreen') }}</span>
         </v-tooltip>
 
-        <v-tooltip bottom>
-          <v-btn
-            v-show="isLoggedIn || !isAuthRequired || isAllowReadonly"
-            slot="activator"
-            icon
-          >
-            <v-icon @click="refresh">
-              refresh
-            </v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              v-show="isLoggedIn || !isAuthRequired || isAllowReadonly"
+              icon
+              v-bind="attrs"
+              v-on="on"
+              @click="refresh"
+            >
+              <v-icon>
+                refresh
+              </v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('Refresh') }}</span>
         </v-tooltip>
 
@@ -281,88 +308,109 @@
 
         <v-spacer />
 
-        <v-tooltip bottom>
-          <v-btn
-            slot="activator"
-            icon
-            class="btn--plain"
-            @click="toggleWatch()"
-          >
-            <v-icon>
-              visibility
-            </v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              icon
+              class="btn--plain"
+              v-bind="attrs"
+              v-on="on"
+              @click="toggleWatch()"
+            >
+              <v-icon>
+                visibility
+              </v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('Watch') }}</span>
         </v-tooltip>
 
-        <v-tooltip bottom>
-          <v-btn
-            slot="activator"
-            icon
-            class="btn--plain"
-            @click="bulkAckAlert()"
-          >
-            <v-icon>
-              check
-            </v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              icon
+              class="btn--plain"
+              v-bind="attrs"
+              v-on="on"
+              @click="bulkAckAlert()"
+            >
+              <v-icon>
+                check
+              </v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('Ack') }}</span>
         </v-tooltip>
 
-        <v-tooltip bottom>
-          <v-btn
-            slot="activator"
-            icon
-            class="btn--plain"
-            @click="bulkShelveAlert()"
-          >
-            <v-icon>
-              schedule
-            </v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              icon
+              class="btn--plain"
+              v-bind="attrs"
+              v-on="on"
+              @click="bulkShelveAlert()"
+            >
+              <v-icon>
+                schedule
+              </v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('Shelve') }}</span>
         </v-tooltip>
 
-        <v-tooltip bottom>
-          <v-btn
-            slot="activator"
-            icon
-            class="btn--plain"
-            @click="takeBulkAction('close')"
-          >
-            <v-icon>
-              highlight_off
-            </v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              icon
+              class="btn--plain"
+              v-bind="attrs"
+              v-on="on"
+              @click="takeBulkAction('close')"
+            >
+              <v-icon>
+                highlight_off
+              </v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('Close') }}</span>
         </v-tooltip>
 
-        <v-tooltip bottom>
-          <v-btn
-            slot="activator"
-            icon
-            class="btn--plain"
-            @click="incidentDialog = true"
-          >
-            <v-icon>
-              mdi-group
-            </v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              icon
+              class="btn--plain"
+              v-bind="attrs"
+              v-on="on"
+              @click="incidentDialog = true"
+            >
+              <v-icon>
+                mdi-group
+              </v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('AddToIncident') }}</span>
-        </v-tooltip>
-
-        <v-tooltip bottom>
-          <v-btn
-            slot="activator"
-            icon
-            class="btn--plain"
-            @click="bulkDeleteAlert()"
-          >
-            <v-icon>
-              delete
-            </v-icon>
-          </v-btn>
-          <span>{{ $t('Delete') }}</span>
         </v-tooltip>
 
         <v-menu
@@ -398,28 +446,43 @@
 
         <v-spacer />
 
-        <v-tooltip bottom>
-          <v-btn
-            v-show="isLoggedIn || !isAuthRequired || isAllowReadonly"
-            slot="activator"
-            icon
-            @click="toggleFullScreen"
-          >
-            <v-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              v-show="isLoggedIn || !isAuthRequired || isAllowReadonly"
+              icon
+              v-bind="attrs"
+              v-on="on"
+              @click="toggleFullScreen"
+            >
+              <v-icon>{{ isFullscreen() ? 'fullscreen_exit' : 'fullscreen' }}</v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('FullScreen') }}</span>
         </v-tooltip>
 
-        <v-tooltip bottom>
-          <v-btn
-            v-show="isLoggedIn || !isAuthRequired || isAllowReadonly"
-            slot="activator"
-            icon
-          >
-            <v-icon @click="refresh">
-              refresh
-            </v-icon>
-          </v-btn>
+        <v-tooltip
+          bottom
+          :open-delay="0"
+          :close-delay="0"
+        >
+          <template #activator="{ on, attrs }">
+            <v-btn
+              v-show="isLoggedIn || !isAuthRequired || isAllowReadonly"
+              icon
+              v-bind="attrs"
+              v-on="on"
+              @click="refresh"
+            >
+              <v-icon>
+                refresh
+              </v-icon>
+            </v-btn>
+          </template>
           <span>{{ $t('Refresh') }}</span>
         </v-tooltip>
 
@@ -836,13 +899,6 @@ export default {
     },
     unwatchAlert(id) {
       this.$store.dispatch('alerts/unwatchAlert', id)
-    },
-    bulkDeleteAlert() {
-      confirm(i18n.t('ConfirmDelete')) &&
-        Promise.all(this.selected.map(a => this.$store.dispatch('alerts/deleteAlert', a.id, false))).then(() => {
-          this.clearSelected()
-          this.$store.dispatch('alerts/getAlerts')
-        })
     },
     toggle(sw, value) {
       this.$store.dispatch('alerts/toggle', [sw, value])

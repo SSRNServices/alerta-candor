@@ -146,6 +146,7 @@ class Backend(Database):
                 'chat_id': '',
                 'severities': ['critical', 'major', 'warning', 'normal'],
                 'environments': [],
+                'message_template': '',
             }),
             'updated_by': 'system',
         }

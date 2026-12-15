@@ -279,7 +279,7 @@
     <!-- Click-to-Open Configuration Modal -->
     <v-dialog
       v-model="configDialog"
-      max-width="560"
+      max-width="600"
       transition="dialog-bottom-transition"
     >
       <v-card
@@ -411,6 +411,47 @@
               :disabled="saving"
               class="mb-2"
             />
+
+            <div
+              v-if="activeMeta.supportsTemplate"
+              class="mt-3 mb-2"
+            >
+              <div class="plugin-template-header mb-1">
+                <span class="plugin-section-label">
+                  Message Template (HTML)
+                </span>
+                <v-btn
+                  flat
+                  small
+                  color="primary"
+                  class="ma-0 px-2 plugin-template-reset-btn"
+                  :disabled="saving || testing || isDefaultTemplate"
+                  @click="resetMessageTemplate"
+                >
+                  Reset to Default
+                </v-btn>
+              </div>
+              <v-textarea
+                v-model="activeForm.message_template"
+                rows="7"
+                outline
+                hide-details
+                :disabled="saving"
+                class="plugin-template-textarea"
+              />
+              <div class="caption grey--text text--darken-1 mt-1 plugin-template-vars">
+                Variables:
+                <code>{status_emoji}</code>,
+                <code>{state_title}</code>,
+                <code>{end_emoji}</code>,
+                <code>{host}</code>,
+                <code>{status}</code>,
+                <code>{severity}</code>,
+                <code>{interface}</code>,
+                <code>{details}</code>,
+                <code>{url}</code>
+              </div>
+            </div>
           </v-form>
 
           <!-- Audit & Health Line -->
@@ -558,10 +599,23 @@ interface PluginSchemaMeta {
   iconColor: string
   badgeBg: string
   supportsTest: boolean
+  supportsTemplate?: boolean
+  defaultTemplate?: string
   fields: PluginFieldSchema[]
 }
 
 const DEFAULT_SEVERITIES = ['critical', 'major', 'warning', 'minor', 'normal']
+
+const DEFAULT_TELEGRAM_TEMPLATE = [
+  '{status_emoji} <b>{state_title} — {host}</b> {end_emoji}',
+  '',
+  '<b>🖥 Host:</b> <code>{host}</code>',
+  '<b>📊 Status:</b> {status} ({severity})',
+  '<b>🔌 Interface:</b> <code>{interface}</code>',
+  '<b>📝 Details:</b> {details}',
+  '',
+  '🔗 <a href="{url}">Open in Alerta</a>'
+].join('\n')
 
 const SEVERITY_OPTIONS = [
   { value: 'critical', label: 'Critical', color: '#F78122', textColor: 'white' },
@@ -669,6 +723,8 @@ const PLUGIN_REGISTRY: { [name: string]: PluginSchemaMeta } = {
     iconColor: '#26A5E4',
     badgeBg: '#E0F2FE',
     supportsTest: true,
+    supportsTemplate: true,
+    defaultTemplate: DEFAULT_TELEGRAM_TEMPLATE,
     fields: [
       {
         key: 'bot_token',
@@ -730,11 +786,13 @@ export default class Plugins extends Vue {
     config: PluginConfigMap
     severities: string[]
     environments: string[]
+    message_template: string
   } = {
     enabled: false,
     config: {},
     severities: [...DEFAULT_SEVERITIES],
-    environments: []
+    environments: [],
+    message_template: ''
   }
   revealedFields: { [key: string]: boolean } = {}
   formValid = true
@@ -802,6 +860,16 @@ export default class Plugins extends Vue {
       )
     }
     return true
+  }
+
+  get isDefaultTemplate(): boolean {
+    if (!this.activeMeta.supportsTemplate) {
+      return true
+    }
+    return (
+      (this.activeForm.message_template || '').trim() ===
+      (this.activeMeta.defaultTemplate || '').trim()
+    )
   }
 
   mounted() {
@@ -931,6 +999,9 @@ export default class Plugins extends Vue {
     })
     const severities = Array.isArray(cfg.severities) ? [...cfg.severities] : [...DEFAULT_SEVERITIES]
     const environments = Array.isArray(cfg.environments) ? [...cfg.environments] : []
+    const messageTemplate = meta.supportsTemplate
+      ? ((cfg.message_template || '').trim() || meta.defaultTemplate || '')
+      : ''
 
     this.clearTestTimer()
     this.testSuccess = false
@@ -939,7 +1010,8 @@ export default class Plugins extends Vue {
       enabled: Boolean(plugin.enabled),
       config: cfgCopy,
       severities,
-      environments
+      environments,
+      message_template: messageTemplate
     }
     this.revealedFields = {}
     this.configDialog = true
@@ -959,6 +1031,12 @@ export default class Plugins extends Vue {
 
   toggleFieldReveal(key: string) {
     this.$set(this.revealedFields, key, !this.revealedFields[key])
+  }
+
+  resetMessageTemplate() {
+    if (this.activeMeta.supportsTemplate) {
+      this.activeForm.message_template = this.activeMeta.defaultTemplate || ''
+    }
   }
 
   isSeveritySelected(sev: string): boolean {
@@ -1010,6 +1088,11 @@ export default class Plugins extends Vue {
     cleanConfig.environments = (this.activeForm.environments || [])
       .map(e => String(e).trim())
       .filter(Boolean)
+    if (this.activeMeta.supportsTemplate) {
+      const tpl = (this.activeForm.message_template || '').trim()
+      const defaultTpl = (this.activeMeta.defaultTemplate || '').trim()
+      cleanConfig.message_template = tpl === defaultTpl ? '' : tpl
+    }
     return cleanConfig
   }
 
@@ -1577,5 +1660,30 @@ export default class Plugins extends Vue {
 
 .plugin-test-btn {
   transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
+}
+
+.plugin-template-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.plugin-template-reset-btn {
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0.01em;
+}
+
+.plugin-template-textarea >>> textarea {
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace !important;
+  font-size: 12px !important;
+  line-height: 1.45 !important;
+}
+
+.plugin-template-vars code {
+  font-size: 11px;
+  padding: 1px 4px;
+  border-radius: 3px;
 }
 </style>

@@ -85,6 +85,8 @@
               <v-tooltip
                 v-if="props.item.incidentId"
                 top
+                :open-delay="0"
+                :close-delay="0"
               >
                 <template #activator="{ on }">
                   <button
@@ -126,7 +128,11 @@
                   v-if="lastNote(props.item)"
                   class="pl-2"
                 >
-                  <v-tooltip bottom>
+                  <v-tooltip
+                    bottom
+                    :open-delay="0"
+                    :close-delay="0"
+                  >
                     <template #activator="{ on, attrs }">
                       <v-icon
                         v-bind="attrs"

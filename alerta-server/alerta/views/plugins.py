@@ -1,10 +1,11 @@
 import os
+from types import SimpleNamespace
 
 import requests
 from flask import current_app, g, jsonify, request
 from flask_cors import cross_origin
 
-from alerta.app import db
+from alerta.app import db, plugins
 from alerta.auth.decorators import permission
 from alerta.exceptions import ApiError
 from alerta.models.enums import Scope
@@ -17,9 +18,10 @@ from alerta.models.plugin_config import (
     validate_slack_webhook_url,
     validate_telegram_bot_token,
     validate_telegram_chat_id,
+    validate_telegram_message_template,
 )
 from alerta.utils.audit import admin_audit_trail
-from alerta.utils.plugin import TELEGRAM_API_BASE, extract_telegram_error
+from alerta.utils.plugin import TELEGRAM_API_BASE, DynamicTelegramPlugin, extract_telegram_error
 from alerta.utils.response import jsonp
 
 from . import api
@@ -102,6 +104,13 @@ def update_plugin(plugin_name):
                         else incoming_cfg.get('chatId')
                     )
                     merged_cfg['chat_id'] = validate_telegram_chat_id(raw_chat_id or '')
+                if 'message_template' in incoming_cfg or 'messageTemplate' in incoming_cfg:
+                    raw_template = (
+                        incoming_cfg.get('message_template')
+                        if 'message_template' in incoming_cfg
+                        else incoming_cfg.get('messageTemplate')
+                    )
+                    merged_cfg['message_template'] = validate_telegram_message_template(raw_template)
             else:
                 merged_cfg.update(incoming_cfg)
 
@@ -242,6 +251,13 @@ def test_telegram_plugin():
         else:
             chat_id = (saved_cfg.get('chat_id') or '').strip()
 
+        if 'message_template' in req_cfg:
+            message_template = validate_telegram_message_template(req_cfg.get('message_template'))
+        elif 'messageTemplate' in req_cfg:
+            message_template = validate_telegram_message_template(req_cfg.get('messageTemplate'))
+        else:
+            message_template = (saved_cfg.get('message_template') or '').strip()
+
         if 'severities' in req_cfg:
             validate_severities(req_cfg['severities'])
         if 'environments' in req_cfg:
@@ -254,10 +270,26 @@ def test_telegram_plugin():
     if not chat_id:
         raise ApiError('Telegram Chat ID is not configured.', 400)
 
+    dispatcher = plugins.plugins.get('telegram')
+    if not isinstance(dispatcher, DynamicTelegramPlugin):
+        dispatcher = DynamicTelegramPlugin(current_app._get_current_object())
+
+    sample_alert = SimpleNamespace(
+        id='sample-alert-preview',
+        origin='MPLS-UTTAM-NAGAR',
+        resource='MPLS-UTTAM-NAGAR:XGigabitEthernet0/0/24',
+        status='open',
+        severity='critical',
+        text='Test Preview: Interface XGigabitEthernet0/0/24 is DOWN (Candor NOC Telegram verification)',
+        environment='Production',
+        value='Down',
+    )
+    preview_html = dispatcher._build_html_message(sample_alert, template=message_template)
+
     url = f'{TELEGRAM_API_BASE}/bot{bot_token}/sendMessage'
     payload = {
         'chat_id': chat_id,
-        'text': '✅ <b>Alerta Test Notification</b> — Telegram bot configuration verified.',
+        'text': preview_html,
         'parse_mode': 'HTML',
         'disable_web_page_preview': True,
     }
