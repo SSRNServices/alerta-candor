@@ -18,7 +18,7 @@
 
 ---
 
-**Alerta Candor** is a production-hardened, Dockerized observability and incident-response stack built on **Alerta 9.1.0** and **Alerta WebUI 8.7.1**. It extends core Alerta with **first-class PostgreSQL-backed Incident Management** (UUID + 8-character incident codes, alert-to-incident lifecycle synchronization, notes, and full audit history), a **real-time Cacti Thold Log Poller** with automatic restoral closing and active heartbeats, and **least-privilege RBAC** behind an Nginx reverse proxy.
+**Alerta Candor** is a production-hardened, Dockerized observability and incident-response stack built on **Alerta 9.1.0** and **Alerta WebUI 8.7.1**. It extends core Alerta with **first-class PostgreSQL-backed Incident Management** (UUID + 8-character incident codes, alert-to-incident lifecycle synchronization, notes, and full audit history), **database-backed Plugin Management** with live runtime Slack configuration and test notifications, a **real-time Cacti Thold Log Poller** with automatic restoral closing and active heartbeats, and **least-privilege RBAC** behind an Nginx reverse proxy.
 
 ---
 
@@ -31,6 +31,7 @@
 - [Quick Start](#quick-start)
 - [Configuration & Security](#configuration--security)
 - [Incident Management API Reference](#incident-management-api-reference)
+- [Plugin Management API Reference](#plugin-management-api-reference)
 - [Verification & Production Readiness](#verification--production-readiness)
 - [Production Cutover Notes](#production-cutover-notes)
 
@@ -47,14 +48,14 @@ flowchart LR
     Nginx -->|Static Vue Bundle| Operator
     Nginx -->|"/api/* Reverse Proxy"| API
     API <-->|psycopg2 + JSONB/UUID| PG[("alerta-postgres<br/>(PostgreSQL 16)")]
-    API -.->|Plugins| Plugins["reject / blackout / slack"]
+    API -.->|"Runtime Override<br/>(plugin_configs + 3s TTL)"| Plugins["reject / blackout / slack"]
 ```
 
 ### How It Works
 1. **`alerta-cacti-poller`** authenticates to Cacti (`index.php` with `__csrf_magic` CSRF token extraction), scrapes the Thold log page, converts IST timestamps to UTC, replays events chronologically (oldest to newest), classifies `DeviceStatus` (`critical`), `InterfaceStatus` (`major`), and `ThresholdBreach` (`warning`), deduplicates via SHA-256 fingerprints persisted in `/data/seen_ids.json`, and emits heartbeats to `/api/heartbeat`.
-2. **`alerta-api`** processes alerts through Alerta's state machine (auto-closing open alerts when matching `normal` / `Restoral` events arrive), exposes `/api/incident*` endpoints, and keeps `alerts` and `incidents` synchronized in PostgreSQL.
+2. **`alerta-api`** processes alerts through Alerta's state machine (auto-closing open alerts when matching `normal` / `Restoral` events arrive), exposes `/api/incident*` and `/api/admin/plugins*` endpoints, keeps `alerts` and `incidents` synchronized in PostgreSQL, and enforces database-backed runtime settings for `alerta-slack`.
 3. **`alerta-ui`** serves the compiled Vue 2 + Vuetify SPA on port `8085` and proxies `/api/` to `alerta-api:8080`.
-4. **`alerta-postgres`** stores alerts, incidents, users, least-privilege API keys, blackouts, and heartbeats with idempotent schema initialization (`alerta-server/alerta/sql/schema.sql`).
+4. **`alerta-postgres`** stores alerts, incidents, `plugin_configs`, users, least-privilege API keys, blackouts, and heartbeats with idempotent schema initialization (`alerta-server/alerta/sql/schema.sql`).
 
 ---
 
@@ -84,6 +85,11 @@ flowchart LR
   - Custom severity palette (`critical: #F78122`, `major: #FCE5D2`, `minor: #FEF9C3`, `warning: #F9C295`, `normal/cleared: #DCFCE7`)
   - 13 operational columns (`incident`, `severity`, `status`, `createTime`, `timeout`, `duplicateCount`, `customer`, `environment`, `service`, `resource`, `event`, `value`, `text`)
 
+### 4. Live Plugin Management & Slack Integration
+- **PostgreSQL `plugin_configs` Table:** Created idempotently at startup (`db.create_schema()`) with `name`, `display_name`, `description`, `enabled`, `config` (JSONB), `updated_at`, and `updated_by`. Seeds a default `'slack'` row (`ON CONFLICT (name) DO NOTHING`) from `SLACK_WEBHOOK_URL` and `SLACK_CHANNEL` (defaulting to `#alerts`, enabled when a webhook URL is present).
+- **Dynamic Runtime Override (`DynamicSlackPluginWrapper`):** Wraps `alerta-slack`'s `post_receive()` and `status_change()` hooks via a thread-safe 3-second TTL cache (`PluginConfigCache`, invalidated immediately on `PUT /api/admin/plugins/slack`). Skipping when disabled or blank, and dynamically overriding `SLACK_WEBHOOK_URL` and `SLACK_CHANNEL` per request without restarting `alerta-api`.
+- **Admin Plugins Console (`/plugins`):** Dedicated left-sidebar **Plugins** menu item (visible to `admin` scope) leading to [Plugins.vue](alerta-webui/src/views/Plugins.vue) with a modular plugin card grid, instant Enable/Disable switch, Slack channel (`#channel` or `C...` ID) and eye-toggled Incoming Webhook URL fields, audit timestamp/user metadata, **SEND TEST** verification, and **SAVE CONFIGURATION**.
+
 ---
 
 ## Technology Stack
@@ -106,25 +112,33 @@ flowchart LR
 ├── alerta-server/                  # Customized Alerta 9.1.0 API server
 │   ├── alerta/
 │   │   ├── app.py                  # Flask app + ApiPrefixMiddleware (/api prefix support)
-│   │   ├── models/incident.py      # Incident model, lifecycle actions, notes & alert sync
-│   │   ├── views/incidents.py      # /incident, /incidents, /alerts/incident endpoints
+│   │   ├── models/
+│   │   │   ├── incident.py         # Incident model, lifecycle actions, notes & alert sync
+│   │   │   └── plugin_config.py    # PluginConfigCache (3s TTL), validators & serializers
+│   │   ├── utils/plugin.py         # Plugin loader + DynamicSlackPluginWrapper runtime override
+│   │   ├── views/
+│   │   │   ├── incidents.py        # /incident, /incidents, /alerts/incident endpoints
+│   │   │   └── plugins.py          # /admin/plugins* endpoints (admin-only)
 │   │   ├── database/backends/postgres/
-│   │   │   ├── base.py             # Postgres queries & incident-alert sync methods
+│   │   │   ├── base.py             # Postgres queries, plugin_configs seed & incident sync
 │   │   │   └── utils.py            # Incident query parser & filter builders
-│   │   └── sql/schema.sql          # Idempotent DDL for alerts, incidents & indexes
+│   │   └── sql/schema.sql          # Idempotent DDL for alerts, incidents, plugin_configs & indexes
 │   ├── docker-entrypoint.sh        # Admin user bootstrap from env vars
 │   └── Dockerfile
 ├── alerta-webui/                   # Customized Alerta WebUI 8.7.1 (Vue 2 + TypeScript)
 │   ├── src/
 │   │   ├── views/Incidents.vue     # Incident list, filtering & bulk actions
 │   │   ├── views/IncidentDetail.vue# Incident timeline, notes, linked alerts & actions
+│   │   ├── views/Plugins.vue       # Admin Plugins configuration UI (Slack toggle, form & test)
 │   │   ├── components/
 │   │   │   ├── IncidentAssignDialog.vue
 │   │   │   ├── lib/IncidentIcon.vue
 │   │   │   └── AlertList.vue       # Incident column & alert-to-incident assignment
-│   │   ├── services/api/incident.service.ts
+│   │   ├── services/api/
+│   │   │   ├── incident.service.ts
+│   │   │   └── plugin.service.ts   # Admin plugin API client
 │   │   ├── store/modules/incidents.store.ts
-│   │   └── router.ts               # /alerts, /incidents, /incidents/:id routes
+│   │   └── router.ts               # /alerts, /incidents, /incidents/:id, /plugins routes
 │   ├── nginx.conf                  # SPA fallback & /api/ reverse proxy
 │   └── Dockerfile                  # Multi-stage Node 18 build -> Nginx Alpine
 ├── cacti-poller/                   # Cacti Thold Log Poller service
@@ -165,6 +179,7 @@ Edit `.env` with your environment values:
 - Set `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `ADMIN_USERS`, `ADMIN_PASSWORD`
 - Set `CACTI_BASE_URL`, `CACTI_THOLD_LOG_PATH`, `CACTI_USERNAME`, `CACTI_PASSWORD`
 - Set `ALERTA_API_KEY` (and `ALERTA_ADMIN_USER` / `ALERTA_ADMIN_PASSWORD` if using JWT fallback)
+- Optionally set `SLACK_WEBHOOK_URL`, `SLACK_CHANNEL` (default `#alerts`), and `DASHBOARD_URL` (used to seed `plugin_configs` on initial startup and render Slack footer links)
 
 ### 2. Build & Start the Stack
 ```bash
@@ -179,6 +194,7 @@ docker compose ps
 ### 3. Access the Platform
 - **Web UI:** [http://localhost:8085](http://localhost:8085)
 - **Incidents Console:** [http://localhost:8085/incidents](http://localhost:8085/incidents)
+- **Plugins Console (Admin):** [http://localhost:8085/plugins](http://localhost:8085/plugins)
 - **API Config Endpoint:** [http://localhost:8085/api/config](http://localhost:8085/api/config)
 
 ### 4. Provision the Least-Privilege Poller API Key
@@ -221,6 +237,19 @@ All endpoints are served under `/api` (via Nginx on `:8085/api/*` or directly on
 
 ---
 
+## Plugin Management API Reference
+
+All endpoints require an authenticated `admin` token/key (`Scope.admin`; unauthenticated callers receive `401`, non-admins receive `403`):
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/admin/plugins` | List configured plugins (`name`, `displayName`, `description`, `enabled`, `config` with `channel`, `webhookUrlMasked`, `hasWebhookUrl`, `updatedAt`, `updatedBy`). Pass `?reveal=true` to include `webhook_url`. |
+| `GET` | `/api/admin/plugins/<plugin_name>` | Retrieve a single plugin configuration (supports `?reveal=true`). |
+| `PUT` | `/api/admin/plugins/<plugin_name>` | Update `enabled` and/or `config` (`channel`, `webhook_url`). Validates Slack channels (`#name` or `C...`/`G...`/`D...`, rejecting web URLs) and `https://hooks.slack.com/` URLs, records `updated_by`, and invalidates the runtime cache. |
+| `POST` | `/api/admin/plugins/slack/test` | Send `"Alerta test notification — Slack plugin configuration verified."` to the saved or request-supplied `webhook_url` and `channel`; returns `200` on Slack OK or `400`/`502` with Slack's response. |
+
+---
+
 ## Verification & Production Readiness
 
 ### Run Poller Unit Tests
@@ -248,7 +277,7 @@ See [PRODUCTION_READINESS_REPORT.md](PRODUCTION_READINESS_REPORT.md) for the com
 Before deploying to a live host:
 1. **Back up the live database** with `pg_dump` before starting the upgraded `alerta-api` container.
 2. **Stop legacy standalone pollers** (e.g., `cacti-alerta-poller`) before starting Compose so duplicate Cacti polls do not occur.
-3. **Configure live plugins** in `config/alertad.conf` (`PLUGINS = ['reject', 'blackout', 'slack']`, `SLACK_WEBHOOK_URL`, `SLACK_CHANNEL`, `SLACK_PAYLOAD`).
+3. **Configure live plugins** in `config/alertad.conf` (`PLUGINS = ['reject', 'blackout', 'slack']`, `SLACK_PAYLOAD`) and `.env` (`SLACK_WEBHOOK_URL`, `SLACK_CHANNEL`, `DASHBOARD_URL`) for initial seeding; update `enabled`, `channel`, and `webhook_url` live anytime via `/plugins` (`PUT /api/admin/plugins/slack`).
 4. **Terminate TLS via HTTPS reverse proxy** (e.g., Nginx/Caddy + Let's Encrypt) in front of port `8085`, bind `8085` to `127.0.0.1`, and avoid exposing port `8080` directly to public networks.
 
 ---
