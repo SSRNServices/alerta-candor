@@ -501,6 +501,17 @@ class Database(Base):
     def update_timer(self, timer):
         raise NotImplementedError
 
+    # PLUGINS
+
+    def get_plugin_configs(self):
+        raise NotImplementedError
+
+    def get_plugin_config(self, name):
+        raise NotImplementedError
+
+    def update_plugin_config(self, name, enabled=None, config=None, updated_by=None):
+        raise NotImplementedError
+
     # HOUSEKEEPING
 
     def get_expired(self, expired_threshold, info_threshold):

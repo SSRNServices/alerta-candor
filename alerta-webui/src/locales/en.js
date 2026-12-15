@@ -24,6 +24,7 @@ export const en = {
   Labels: 'Labels',
   Searches: 'Searches',
   Reports: 'Reports',
+  Plugins: 'Plugins',
   More: 'More',
   Settings: 'Settings',
   Help: 'Help',

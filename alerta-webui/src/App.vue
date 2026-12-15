@@ -627,6 +627,13 @@ export default {
           perms: 'read:alerts',
           show: true
         },
+        {
+          icon: 'mdi-puzzle',
+          text: i18n.t('Plugins'),
+          path: '/plugins',
+          perms: 'admin',
+          show: true
+        },
         { divider: true},
         {
           icon: 'account_circle',

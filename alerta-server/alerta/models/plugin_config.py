@@ -1,0 +1,125 @@
+import re
+import threading
+import time
+from typing import Any, Dict, Optional
+
+from alerta.app import db
+from alerta.utils.format import DateTime
+
+SLACK_WEBHOOK_PREFIX = 'https://hooks.slack.com/'
+_CHANNEL_NAME_RE = re.compile(r'^#[A-Za-z0-9._-]+$')
+_CHANNEL_ID_RE = re.compile(r'^[CGD][A-Za-z0-9]{4,}$')
+
+
+def mask_webhook_url(url: str) -> str:
+    """Return a redacted representation of a Slack webhook URL."""
+    url = (url or '').strip()
+    if not url:
+        return ''
+    if len(url) <= 12:
+        return '*' * len(url)
+    services_prefix = 'https://hooks.slack.com/services/'
+    if url.startswith(services_prefix) and len(url) > len(services_prefix) + 4:
+        return f'{services_prefix}****{url[-4:]}'
+    return f'{url[:28]}****{url[-4:]}'
+
+
+def validate_slack_channel(channel: Any) -> str:
+    """Validate and normalize a Slack channel name (#channel) or ID (C...)."""
+    if not isinstance(channel, str):
+        raise ValueError("Slack channel must be a string starting with '#' (e.g. #alerts) or a channel ID (e.g. C01234567).")
+    value = channel.strip()
+    if not value:
+        raise ValueError("Slack channel cannot be empty. Enter a channel starting with '#' (e.g. #alerts) or a channel ID.")
+    lowered = value.lower()
+    if lowered.startswith(('http://', 'https://')) or 'slack.com' in lowered:
+        raise ValueError(
+            "Invalid Slack channel: enter a channel name starting with '#' (e.g. #alerts) "
+            'or a Slack channel ID (e.g. C01234567), not a web URL.'
+        )
+    if not (_CHANNEL_NAME_RE.fullmatch(value) or _CHANNEL_ID_RE.fullmatch(value)):
+        raise ValueError(
+            "Invalid Slack channel format: channel must start with '#' (e.g. #alerts) "
+            'or be a Slack channel ID (e.g. C01234567).'
+        )
+    return value
+
+
+def validate_slack_webhook_url(webhook_url: Any) -> str:
+    """Validate a Slack Incoming Webhook URL when provided."""
+    if not isinstance(webhook_url, str):
+        raise ValueError('Slack Webhook URL must be a string.')
+    value = webhook_url.strip()
+    if not value:
+        return ''
+    if not value.startswith(SLACK_WEBHOOK_PREFIX) or len(value) <= len(SLACK_WEBHOOK_PREFIX):
+        raise ValueError(f"Invalid Slack Webhook URL: must start with '{SLACK_WEBHOOK_PREFIX}'.")
+    return value
+
+
+def serialize_plugin_row(row: Any, reveal: bool = False) -> Dict[str, Any]:
+    """Convert a database plugin_configs row into an API-ready dictionary."""
+    raw_config = dict(row.config or {}) if getattr(row, 'config', None) else {}
+    webhook_url = (raw_config.get('webhook_url') or '').strip()
+    channel = (raw_config.get('channel') or '#alerts').strip()
+
+    config_payload: Dict[str, Any] = {
+        'channel': channel,
+        'webhookUrlMasked': mask_webhook_url(webhook_url),
+        'hasWebhookUrl': bool(webhook_url),
+    }
+    if reveal:
+        config_payload['webhook_url'] = webhook_url
+
+    updated_at = getattr(row, 'updated_at', None)
+    return {
+        'name': row.name,
+        'displayName': row.display_name,
+        'description': row.description or '',
+        'enabled': bool(row.enabled),
+        'config': config_payload,
+        'updatedAt': DateTime.iso8601(updated_at) if updated_at else None,
+        'updatedBy': row.updated_by,
+    }
+
+
+class PluginConfigCache:
+    """Thread-safe short-TTL cache for database-backed plugin configurations."""
+
+    def __init__(self, ttl_seconds: float = 3.0) -> None:
+        self.ttl_seconds = ttl_seconds
+        self._lock = threading.Lock()
+        self._entries: Dict[str, tuple] = {}
+
+    def get(self, name: str) -> Optional[Dict[str, Any]]:
+        now = time.monotonic()
+        with self._lock:
+            cached = self._entries.get(name)
+            if cached is not None:
+                expires_at, data = cached
+                if now < expires_at:
+                    return data
+
+        row = db.get_plugin_config(name)
+        if row is None:
+            data = None
+        else:
+            data = {
+                'name': row.name,
+                'enabled': bool(row.enabled),
+                'config': dict(row.config or {}) if row.config else {},
+            }
+
+        with self._lock:
+            self._entries[name] = (time.monotonic() + self.ttl_seconds, data)
+        return data
+
+    def invalidate(self, name: Optional[str] = None) -> None:
+        with self._lock:
+            if name is None:
+                self._entries.clear()
+            else:
+                self._entries.pop(name, None)
+
+
+plugin_config_cache = PluginConfigCache(ttl_seconds=3.0)

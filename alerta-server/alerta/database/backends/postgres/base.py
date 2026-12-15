@@ -1,4 +1,5 @@
 import logging
+import os
 import threading
 import time
 from collections import defaultdict, namedtuple
@@ -101,6 +102,43 @@ class Backend(Database):
                     if raise_on_error:
                         raise
                     app.logger.warning(e)
+            self.seed_plugin_configs(app=app, conn=conn, raise_on_error=raise_on_error)
+        finally:
+            if close_conn:
+                conn.close()
+
+    def seed_plugin_configs(self, app=None, conn=None, raise_on_error=True):
+        app = app or current_app
+        close_conn = False
+        if conn is None:
+            conn = self.connect()
+            close_conn = True
+
+        webhook_url = (os.environ.get('SLACK_WEBHOOK_URL') or app.config.get('SLACK_WEBHOOK_URL') or '').strip()
+        channel = (os.environ.get('SLACK_CHANNEL') or app.config.get('SLACK_CHANNEL') or '#alerts').strip()
+        enabled = bool(webhook_url)
+
+        seed_sql = """
+            INSERT INTO plugin_configs (name, display_name, description, enabled, config, updated_at, updated_by)
+            VALUES (%(name)s, %(display_name)s, %(description)s, %(enabled)s, %(config)s, NOW() AT TIME ZONE 'utc', %(updated_by)s)
+            ON CONFLICT (name) DO NOTHING
+        """
+        params = {
+            'name': 'slack',
+            'display_name': 'Slack Notifications',
+            'description': 'Send real-time outage and recovery cards to a Slack channel via Incoming Webhook.',
+            'enabled': enabled,
+            'config': Json({'webhook_url': webhook_url, 'channel': channel}),
+            'updated_by': 'system',
+        }
+        try:
+            conn.cursor().execute(seed_sql, params)
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            if raise_on_error:
+                raise
+            app.logger.warning(e)
         finally:
             if close_conn:
                 conn.close()
@@ -1856,6 +1894,48 @@ class Backend(Database):
             RETURNING *
         """
         return self._upsert(upsert, vars(timer))
+
+    # PLUGINS
+
+    def get_plugin_configs(self):
+        select = """
+            SELECT name, display_name, description, enabled, config, updated_at, updated_by
+              FROM plugin_configs
+             ORDER BY name
+        """
+        return self._fetchall(select, {})
+
+    def get_plugin_config(self, name):
+        select = """
+            SELECT name, display_name, description, enabled, config, updated_at, updated_by
+              FROM plugin_configs
+             WHERE name = %(name)s
+        """
+        return self._fetchone(select, {'name': name})
+
+    def update_plugin_config(self, name, enabled=None, config=None, updated_by=None):
+        set_clauses = ["updated_at = NOW() AT TIME ZONE 'utc'"]
+        params = {'name': name}
+
+        if enabled is not None:
+            set_clauses.append('enabled = %(enabled)s')
+            params['enabled'] = bool(enabled)
+
+        if config is not None:
+            set_clauses.append('config = %(config)s')
+            params['config'] = Json(config)
+
+        if updated_by is not None:
+            set_clauses.append('updated_by = %(updated_by)s')
+            params['updated_by'] = updated_by
+
+        update = f"""
+            UPDATE plugin_configs
+               SET {', '.join(set_clauses)}
+             WHERE name = %(name)s
+         RETURNING name, display_name, description, enabled, config, updated_at, updated_by
+        """
+        return self._updateone(update, params, returning=True)
 
     # HOUSEKEEPING
 

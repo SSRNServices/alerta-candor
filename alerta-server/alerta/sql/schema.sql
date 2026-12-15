@@ -237,3 +237,15 @@ CREATE INDEX IF NOT EXISTS incidents_status_idx ON incidents (status);
 CREATE INDEX IF NOT EXISTS incidents_assignee_idx ON incidents (assignee);
 CREATE UNIQUE INDEX IF NOT EXISTS incidents_code_idx ON incidents (incident_code);
 
+
+CREATE TABLE IF NOT EXISTS plugin_configs (
+    name text PRIMARY KEY,
+    display_name text NOT NULL,
+    description text,
+    enabled boolean NOT NULL DEFAULT TRUE,
+    config jsonb NOT NULL DEFAULT '{}'::jsonb,
+    updated_at timestamp without time zone DEFAULT (NOW() AT TIME ZONE 'utc'),
+    updated_by text
+);
+
+

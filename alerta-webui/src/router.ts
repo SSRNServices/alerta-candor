@@ -97,6 +97,12 @@ export function createRouter(basePath): VueRouter {
         meta: {title: 'Reports', requiresAuth: true}
       },
       {
+        path: '/plugins',
+        name: 'plugins',
+        component: () => import(/* webpackChunkName: 'admin' */ './views/Plugins.vue'),
+        meta: {title: 'Plugins', requiresAuth: true}
+      },
+      {
         path: '/profile',
         name: 'profile',
         component: () => import(/* webpackChunkName: 'user' */ './views/Profile.vue'),
