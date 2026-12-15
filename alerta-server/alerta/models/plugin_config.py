@@ -1,7 +1,7 @@
 import re
 import threading
 import time
-from typing import Any, Dict, Optional
+from typing import Any, Dict, List, Optional
 
 from alerta.app import db
 from alerta.utils.format import DateTime
@@ -9,6 +9,24 @@ from alerta.utils.format import DateTime
 SLACK_WEBHOOK_PREFIX = 'https://hooks.slack.com/'
 _CHANNEL_NAME_RE = re.compile(r'^#[A-Za-z0-9._-]+$')
 _CHANNEL_ID_RE = re.compile(r'^[CGD][A-Za-z0-9]{4,}$')
+
+DEFAULT_PLUGIN_SEVERITIES: List[str] = ['critical', 'major', 'warning', 'minor', 'normal']
+RECOVERY_SEVERITIES = ('normal', 'cleared', 'ok')
+VALID_SEVERITIES = {
+    'security',
+    'critical',
+    'major',
+    'minor',
+    'warning',
+    'indeterminate',
+    'informational',
+    'normal',
+    'ok',
+    'cleared',
+    'debug',
+    'trace',
+    'unknown',
+}
 
 
 def mask_webhook_url(url: str) -> str:
@@ -27,10 +45,14 @@ def mask_webhook_url(url: str) -> str:
 def validate_slack_channel(channel: Any) -> str:
     """Validate and normalize a Slack channel name (#channel) or ID (C...)."""
     if not isinstance(channel, str):
-        raise ValueError("Slack channel must be a string starting with '#' (e.g. #alerts) or a channel ID (e.g. C01234567).")
+        raise ValueError(
+            "Slack channel must be a string starting with '#' (e.g. #alerts) or a channel ID (e.g. C01234567)."
+        )
     value = channel.strip()
     if not value:
-        raise ValueError("Slack channel cannot be empty. Enter a channel starting with '#' (e.g. #alerts) or a channel ID.")
+        raise ValueError(
+            "Slack channel cannot be empty. Enter a channel starting with '#' (e.g. #alerts) or a channel ID."
+        )
     lowered = value.lower()
     if lowered.startswith(('http://', 'https://')) or 'slack.com' in lowered:
         raise ValueError(
@@ -57,21 +79,72 @@ def validate_slack_webhook_url(webhook_url: Any) -> str:
     return value
 
 
+def validate_severities(severities: Any) -> List[str]:
+    """Validate and normalize a list of alert severities."""
+    if not isinstance(severities, list):
+        raise ValueError("'severities' must be a list of severity names.")
+    normalized: List[str] = []
+    seen = set()
+    for item in severities:
+        if not isinstance(item, str):
+            raise ValueError('Each severity in severities must be a string.')
+        sev = item.strip().lower()
+        if not sev:
+            continue
+        if sev not in VALID_SEVERITIES:
+            raise ValueError(f"Invalid severity '{sev}'.")
+        if sev not in seen:
+            seen.add(sev)
+            normalized.append(sev)
+    return normalized
+
+
+def validate_environments(environments: Any) -> List[str]:
+    """Validate and normalize a list of environment filters (empty = all)."""
+    if isinstance(environments, str):
+        items = [part.strip() for part in environments.split(',')]
+    elif isinstance(environments, list):
+        items = []
+        for item in environments:
+            if not isinstance(item, str):
+                raise ValueError('Each environment in environments must be a string.')
+            items.append(item.strip())
+    else:
+        raise ValueError("'environments' must be a list of environment names.")
+
+    normalized: List[str] = []
+    seen = set()
+    for env_name in items:
+        if env_name and env_name not in seen:
+            seen.add(env_name)
+            normalized.append(env_name)
+    return normalized
+
+
 def serialize_plugin_row(row: Any, reveal: bool = False) -> Dict[str, Any]:
     """Convert a database plugin_configs row into an API-ready dictionary."""
     raw_config = dict(row.config or {}) if getattr(row, 'config', None) else {}
     webhook_url = (raw_config.get('webhook_url') or '').strip()
     channel = (raw_config.get('channel') or '#alerts').strip()
+    severities = raw_config.get('severities')
+    if severities is None:
+        severities = list(DEFAULT_PLUGIN_SEVERITIES)
+    environments = raw_config.get('environments')
+    if environments is None:
+        environments = []
 
     config_payload: Dict[str, Any] = {
         'channel': channel,
         'webhookUrlMasked': mask_webhook_url(webhook_url),
         'hasWebhookUrl': bool(webhook_url),
+        'severities': list(severities),
+        'environments': list(environments),
     }
     if reveal:
         config_payload['webhook_url'] = webhook_url
 
     updated_at = getattr(row, 'updated_at', None)
+    last_sent_at = getattr(row, 'last_sent_at', None)
     return {
         'name': row.name,
         'displayName': row.display_name,
@@ -80,6 +153,8 @@ def serialize_plugin_row(row: Any, reveal: bool = False) -> Dict[str, Any]:
         'config': config_payload,
         'updatedAt': DateTime.iso8601(updated_at) if updated_at else None,
         'updatedBy': row.updated_by,
+        'lastSentAt': DateTime.iso8601(last_sent_at) if last_sent_at else None,
+        'lastError': getattr(row, 'last_error', None) or None,
     }
 
 

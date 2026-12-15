@@ -11,6 +11,8 @@ from alerta.models.enums import Scope
 from alerta.models.plugin_config import (
     plugin_config_cache,
     serialize_plugin_row,
+    validate_environments,
+    validate_severities,
     validate_slack_channel,
     validate_slack_webhook_url,
 )
@@ -84,6 +86,11 @@ def update_plugin(plugin_name):
                     merged_cfg['webhook_url'] = validate_slack_webhook_url(raw_url or '')
             else:
                 merged_cfg.update(incoming_cfg)
+
+            if 'severities' in incoming_cfg:
+                merged_cfg['severities'] = validate_severities(incoming_cfg['severities'])
+            if 'environments' in incoming_cfg:
+                merged_cfg['environments'] = validate_environments(incoming_cfg['environments'])
         except ValueError as e:
             raise ApiError(str(e), 400)
         new_config = merged_cfg
@@ -146,6 +153,11 @@ def test_slack_plugin():
                 (saved_cfg.get('channel') or '').strip()
                 or (os.environ.get('SLACK_CHANNEL') or current_app.config.get('SLACK_CHANNEL') or '#alerts').strip()
             )
+
+        if 'severities' in req_cfg:
+            validate_severities(req_cfg['severities'])
+        if 'environments' in req_cfg:
+            validate_environments(req_cfg['environments'])
     except ValueError as e:
         raise ApiError(str(e), 400)
 
@@ -161,15 +173,24 @@ def test_slack_plugin():
     try:
         resp = requests.post(webhook_url, json=payload, timeout=5)
     except requests.RequestException as e:
-        raise ApiError(f'Failed to connect to Slack webhook: {str(e)}', 502)
+        err_msg = f'Failed to connect to Slack webhook: {str(e)}'
+        db.record_plugin_delivery('slack', error=err_msg)
+        plugin_config_cache.invalidate('slack')
+        raise ApiError(err_msg, 502)
 
     if resp.status_code == 200:
+        updated = db.record_plugin_delivery('slack', error=None)
+        plugin_config_cache.invalidate('slack')
         return jsonify(
             status='ok',
             message=f'Test notification sent to Slack ({channel}).',
             channel=channel,
+            plugin=serialize_plugin_row(updated, reveal=_should_reveal()) if updated else None,
         )
 
     slack_error = (resp.text or '').strip() or resp.reason or 'Unknown error from Slack'
+    err_msg = f'Slack returned HTTP {resp.status_code}: {slack_error}'
+    db.record_plugin_delivery('slack', error=err_msg)
+    plugin_config_cache.invalidate('slack')
     status_code = 400 if 400 <= resp.status_code < 500 else 502
-    raise ApiError(f'Slack returned HTTP {resp.status_code}: {slack_error}', status_code)
+    raise ApiError(err_msg, status_code)

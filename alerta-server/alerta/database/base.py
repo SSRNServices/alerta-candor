@@ -512,6 +512,9 @@ class Database(Base):
     def update_plugin_config(self, name, enabled=None, config=None, updated_by=None):
         raise NotImplementedError
 
+    def record_plugin_delivery(self, name, error=None):
+        raise NotImplementedError
+
     # HOUSEKEEPING
 
     def get_expired(self, expired_threshold, info_threshold):

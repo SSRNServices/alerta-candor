@@ -128,7 +128,12 @@ class Backend(Database):
             'display_name': 'Slack Notifications',
             'description': 'Send real-time outage and recovery cards to a Slack channel via Incoming Webhook.',
             'enabled': enabled,
-            'config': Json({'webhook_url': webhook_url, 'channel': channel}),
+            'config': Json({
+                'webhook_url': webhook_url,
+                'channel': channel,
+                'severities': ['critical', 'major', 'warning', 'minor', 'normal'],
+                'environments': [],
+            }),
             'updated_by': 'system',
         }
         try:
@@ -1899,7 +1904,7 @@ class Backend(Database):
 
     def get_plugin_configs(self):
         select = """
-            SELECT name, display_name, description, enabled, config, updated_at, updated_by
+            SELECT name, display_name, description, enabled, config, updated_at, updated_by, last_sent_at, last_error
               FROM plugin_configs
              ORDER BY name
         """
@@ -1907,7 +1912,7 @@ class Backend(Database):
 
     def get_plugin_config(self, name):
         select = """
-            SELECT name, display_name, description, enabled, config, updated_at, updated_by
+            SELECT name, display_name, description, enabled, config, updated_at, updated_by, last_sent_at, last_error
               FROM plugin_configs
              WHERE name = %(name)s
         """
@@ -1933,9 +1938,28 @@ class Backend(Database):
             UPDATE plugin_configs
                SET {', '.join(set_clauses)}
              WHERE name = %(name)s
-         RETURNING name, display_name, description, enabled, config, updated_at, updated_by
+         RETURNING name, display_name, description, enabled, config, updated_at, updated_by, last_sent_at, last_error
         """
         return self._updateone(update, params, returning=True)
+
+    def record_plugin_delivery(self, name, error=None):
+        if error is None:
+            update = """
+                UPDATE plugin_configs
+                   SET last_sent_at = NOW() AT TIME ZONE 'utc',
+                       last_error = NULL
+                 WHERE name = %(name)s
+             RETURNING name, display_name, description, enabled, config, updated_at, updated_by, last_sent_at, last_error
+            """
+            return self._updateone(update, {'name': name}, returning=True)
+
+        update = """
+            UPDATE plugin_configs
+               SET last_error = %(error)s
+             WHERE name = %(name)s
+         RETURNING name, display_name, description, enabled, config, updated_at, updated_by, last_sent_at, last_error
+        """
+        return self._updateone(update, {'name': name, 'error': str(error)[:500]}, returning=True)
 
     # HOUSEKEEPING
 

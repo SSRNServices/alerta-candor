@@ -3,9 +3,9 @@
     class="plugins-page"
     :class="isDark ? 'plugins-page--dark' : 'plugins-page--light'"
   >
-    <!-- Page Header -->
+    <!-- Top Header & Search / Filter Bar -->
     <div class="plugins-header">
-      <div class="plugins-header__inner">
+      <div class="plugins-header__left">
         <div class="plugins-header-icon">
           <v-icon
             color="primary"
@@ -21,6 +21,44 @@
           <div class="body-1 grey--text text--darken-1">
             Manage notification integrations and runtime settings
           </div>
+        </div>
+      </div>
+
+      <div class="plugins-header__controls">
+        <div class="plugins-search-wrap">
+          <v-text-field
+            v-model.trim="searchQuery"
+            placeholder="Search plugins..."
+            prepend-inner-icon="search"
+            clearable
+            hide-details
+            single-line
+            solo
+            flat
+            class="plugins-search-input"
+            :class="isDark ? 'plugins-search-input--dark' : 'plugins-search-input--light'"
+          />
+        </div>
+
+        <div
+          class="plugin-filter-pills"
+          :class="isDark ? 'plugin-filter-pills--dark' : 'plugin-filter-pills--light'"
+          role="tablist"
+          aria-label="Filter plugins by status"
+        >
+          <button
+            v-for="opt in statusFilterOptions"
+            :key="opt.value"
+            type="button"
+            class="plugin-filter-pill"
+            :class="{
+              'plugin-filter-pill--active': statusFilter === opt.value,
+              'plugin-filter-pill--dark': isDark
+            }"
+            @click="statusFilter = opt.value"
+          >
+            {{ opt.label }}
+          </button>
         </div>
       </div>
     </div>
@@ -43,22 +81,55 @@
         Administrator privileges are required to view and manage plugin configurations.
       </v-alert>
 
-      <!-- Responsive Horizontal Plugin Card Grid -->
+      <!-- Empty Filter State -->
       <div
-        v-if="!permissionDenied"
+        v-if="!permissionDenied && !loading && filteredPlugins.length === 0"
+        class="plugins-empty-state"
+        :class="isDark ? 'plugins-empty-state--dark' : 'plugins-empty-state--light'"
+      >
+        <v-icon
+          size="36"
+          color="grey"
+          class="mb-2"
+        >
+          mdi-puzzle-outline
+        </v-icon>
+        <div class="subheading font-weight-medium mb-1">
+          No matching plugins
+        </div>
+        <div class="body-1 grey--text text--darken-1 mb-3">
+          Try clearing your search or status filter.
+        </div>
+        <v-btn
+          flat
+          small
+          color="primary"
+          @click="resetListFilters"
+        >
+          Clear filters
+        </v-btn>
+      </div>
+
+      <!-- Horizontal Responsive Card Grid with Staggered Entrance -->
+      <transition-group
+        v-if="!permissionDenied && filteredPlugins.length > 0"
+        name="plugin-card-stagger"
+        tag="div"
         class="plugins-grid"
+        appear
       >
         <div
-          v-for="plugin in plugins"
+          v-for="(plugin, index) in filteredPlugins"
           :key="plugin.name"
           class="plugin-tile"
           :class="isDark ? 'plugin-tile--dark' : 'plugin-tile--light'"
+          :style="{ '--stagger-delay': `${Math.min(index, 12) * 50}ms` }"
           role="button"
           tabindex="0"
           @click="openConfigModal(plugin)"
           @keydown.enter="openConfigModal(plugin)"
         >
-          <!-- Top Row: Icon Badge + Title + Status Pill + Quick Toggle -->
+          <!-- Header Row -->
           <div class="plugin-tile__top">
             <div class="plugin-tile__identity">
               <div
@@ -81,6 +152,10 @@
                     class="plugin-status-pill"
                     :class="plugin.enabled ? 'plugin-status-pill--enabled' : 'plugin-status-pill--disabled'"
                   >
+                    <span
+                      class="plugin-status-dot"
+                      :class="plugin.enabled ? 'plugin-status-dot--live' : 'plugin-status-dot--muted'"
+                    />
                     {{ plugin.enabled ? 'Enabled' : 'Disabled' }}
                   </span>
                 </div>
@@ -103,29 +178,84 @@
             </div>
           </div>
 
-          <!-- Middle: 2-line Description + Active Summary -->
+          <!-- Body: 2-line Description + Compact Metadata Chips -->
           <div class="plugin-tile__body">
             <p class="plugin-tile__desc">
               {{ plugin.description || getPluginMeta(plugin.name).defaultDescription }}
             </p>
-            <div class="plugin-tile__summary">
+            <div class="plugin-tile__meta-chips">
               <span
-                class="plugin-summary-chip"
-                :class="isDark ? 'plugin-summary-chip--dark' : 'plugin-summary-chip--light'"
+                class="plugin-meta-chip"
+                :class="isDark ? 'plugin-meta-chip--dark' : 'plugin-meta-chip--light'"
               >
-                {{ getPluginSummary(plugin) }}
+                {{ getTargetSummary(plugin) }}
+              </span>
+              <span
+                class="plugin-meta-chip"
+                :class="isDark ? 'plugin-meta-chip--dark' : 'plugin-meta-chip--light'"
+              >
+                {{ getSeveritySummary(plugin) }}
+              </span>
+              <span
+                v-if="getEnvironmentSummary(plugin)"
+                class="plugin-meta-chip"
+                :class="isDark ? 'plugin-meta-chip--dark' : 'plugin-meta-chip--light'"
+              >
+                {{ getEnvironmentSummary(plugin) }}
               </span>
             </div>
           </div>
 
-          <!-- Bottom Footer: Updated Caption + Configure Button -->
+          <!-- Footer: Delivery Health + Configure Button -->
           <div
             class="plugin-tile__footer"
             :class="isDark ? 'plugin-tile__footer--dark' : 'plugin-tile__footer--light'"
           >
-            <span class="plugin-tile__updated">
-              {{ formatShortUpdated(plugin) }}
-            </span>
+            <div class="plugin-tile__health">
+              <v-tooltip
+                v-if="plugin.lastError"
+                top
+                max-width="320"
+              >
+                <span
+                  slot="activator"
+                  class="plugin-health plugin-health--error"
+                >
+                  <v-icon
+                    small
+                    color="#DC2626"
+                    class="mr-1"
+                  >
+                    mdi-alert-circle
+                  </v-icon>
+                  <span>Delivery error</span>
+                </span>
+                <span>{{ plugin.lastError }}</span>
+              </v-tooltip>
+
+              <span
+                v-else-if="plugin.lastSentAt"
+                class="plugin-health plugin-health--ok"
+              >
+                <v-icon
+                  small
+                  color="#16A34A"
+                  class="mr-1"
+                >
+                  mdi-check-circle
+                </v-icon>
+                <span>Last sent {{ formatRelativeTime(plugin.lastSentAt) }}</span>
+              </span>
+
+              <span
+                v-else
+                class="plugin-health plugin-health--ready"
+              >
+                <span class="plugin-ready-dot mr-1" />
+                <span>Ready</span>
+              </span>
+            </div>
+
             <v-btn
               flat
               small
@@ -143,13 +273,14 @@
             </v-btn>
           </div>
         </div>
-      </div>
+      </transition-group>
     </div>
 
-    <!-- Click-to-Open Plugin Configuration Modal -->
+    <!-- Click-to-Open Configuration Modal -->
     <v-dialog
       v-model="configDialog"
-      max-width="540"
+      max-width="560"
+      transition="dialog-bottom-transition"
     >
       <v-card
         v-if="activePlugin"
@@ -161,7 +292,7 @@
           </span>
         </v-card-title>
 
-        <!-- Modal Header: Brand Icon + Display Name + Enable Switch -->
+        <!-- Modal Header: Icon + Display Name + Synced Switch -->
         <div
           class="px-4 pb-3 plugin-modal__subhead"
           :class="isDark ? 'plugin-modal__subhead--dark' : 'plugin-modal__subhead--light'"
@@ -187,9 +318,10 @@
               </div>
             </div>
           </div>
+
           <div class="mt-3 plugin-modal__enable-row">
             <span class="body-2 font-weight-medium">
-              Enable {{ activeMeta.shortTitle }} Notifications
+              Enable Notifications
             </span>
             <v-switch
               v-model="activeForm.enabled"
@@ -203,13 +335,17 @@
 
         <v-divider />
 
-        <!-- Dynamic Plugin Schema Form -->
+        <!-- Connection Settings & Alert Routing Filters -->
         <v-card-text class="px-4 pt-4 pb-3">
           <v-form
             ref="configFormRef"
             v-model="formValid"
             @submit.prevent="saveActivePlugin"
           >
+            <div class="plugin-section-label mb-2">
+              Connection Settings
+            </div>
+
             <template v-for="field in activeMeta.fields">
               <v-text-field
                 :key="field.key"
@@ -228,47 +364,133 @@
                 @click:append="toggleFieldReveal(field.key)"
               />
             </template>
+
+            <div class="plugin-section-label mt-2 mb-2">
+              Alert Routing Filters
+            </div>
+
+            <div class="mb-3">
+              <div class="caption grey--text text--darken-1 mb-2">
+                Severities (recoveries like normal/cleared/ok are always delivered when enabled)
+              </div>
+              <div class="plugin-severity-chips">
+                <v-chip
+                  v-for="sev in severityOptions"
+                  :key="sev.value"
+                  small
+                  :selected="isSeveritySelected(sev.value)"
+                  :color="isSeveritySelected(sev.value) ? sev.color : (isDark ? 'grey darken-2' : 'grey lighten-3')"
+                  :text-color="isSeveritySelected(sev.value) ? sev.textColor : (isDark ? 'grey lighten-2' : 'grey darken-2')"
+                  class="plugin-severity-chip"
+                  @click="toggleSeverity(sev.value)"
+                >
+                  <v-icon
+                    v-if="isSeveritySelected(sev.value)"
+                    left
+                    small
+                  >
+                    check
+                  </v-icon>
+                  {{ sev.label }}
+                </v-chip>
+              </div>
+            </div>
+
+            <v-combobox
+              v-model="activeForm.environments"
+              :items="availableEnvironments"
+              label="Environment Filter"
+              placeholder="All environments"
+              hint="Leave blank to deliver alerts from all environments"
+              persistent-hint
+              multiple
+              chips
+              deletable-chips
+              clearable
+              outline
+              :disabled="saving"
+              class="mb-2"
+            />
           </v-form>
 
-          <div
-            v-if="activePlugin.updatedAt"
-            class="caption grey--text text--darken-1 mt-1 plugin-modal__audit"
-          >
-            <v-icon
-              small
-              class="mr-1"
+          <!-- Audit & Health Line -->
+          <div class="plugin-modal__audit-box mt-2">
+            <div
+              v-if="activePlugin.updatedAt"
+              class="caption grey--text text--darken-1 plugin-modal__audit"
             >
-              schedule
-            </v-icon>
-            <span>
-              Last updated by <strong>{{ activePlugin.updatedBy || 'system' }}</strong> on
-              <date-time
-                :value="activePlugin.updatedAt"
-                format="longDate"
-              />
-            </span>
+              <v-icon
+                small
+                class="mr-1"
+              >
+                schedule
+              </v-icon>
+              <span>
+                Updated by <strong>{{ activePlugin.updatedBy || 'system' }}</strong> on
+                <date-time
+                  :value="activePlugin.updatedAt"
+                  format="longDate"
+                />
+              </span>
+            </div>
+
+            <div
+              v-if="activePlugin.lastError"
+              class="caption mt-1 plugin-modal__audit plugin-health--error"
+            >
+              <v-icon
+                small
+                color="#DC2626"
+                class="mr-1"
+              >
+                mdi-alert-circle
+              </v-icon>
+              <span>Last delivery failed: {{ activePlugin.lastError }}</span>
+            </div>
+            <div
+              v-else-if="activePlugin.lastSentAt"
+              class="caption mt-1 plugin-modal__audit plugin-health--ok"
+            >
+              <v-icon
+                small
+                color="#16A34A"
+                class="mr-1"
+              >
+                mdi-check-circle
+              </v-icon>
+              <span>
+                Last delivery succeeded {{ formatRelativeTime(activePlugin.lastSentAt) }}
+                (<date-time
+                  :value="activePlugin.lastSentAt"
+                  format="mediumDate"
+                />)
+              </span>
+            </div>
           </div>
         </v-card-text>
 
         <v-divider />
 
-        <!-- Modal Footer Actions -->
+        <!-- Animated Modal Footer Actions -->
         <v-card-actions class="px-4 py-3">
           <v-btn
             v-if="activeMeta.supportsTest"
-            outline
-            color="primary"
+            :outline="!testSuccess"
+            :depressed="testSuccess"
+            :color="testSuccess ? 'success' : 'primary'"
             :loading="testing"
             :disabled="saving || !canSendTest"
+            class="plugin-test-btn"
             @click="sendTestForActivePlugin"
           >
             <v-icon
+              v-if="!testSuccess"
               left
               small
             >
               mdi-send
             </v-icon>
-            SEND TEST
+            {{ testSuccess ? 'TEST SENT ✓' : 'SEND TEST' }}
           </v-btn>
 
           <v-spacer />
@@ -314,6 +536,8 @@ interface PluginItem {
   config: PluginConfigMap
   updatedAt: string | null
   updatedBy: string | null
+  lastSentAt?: string | null
+  lastError?: string | null
 }
 
 interface PluginFieldSchema {
@@ -336,6 +560,16 @@ interface PluginSchemaMeta {
   supportsTest: boolean
   fields: PluginFieldSchema[]
 }
+
+const DEFAULT_SEVERITIES = ['critical', 'major', 'warning', 'minor', 'normal']
+
+const SEVERITY_OPTIONS = [
+  { value: 'critical', label: 'Critical', color: '#F78122', textColor: 'white' },
+  { value: 'major', label: 'Major', color: '#EA580C', textColor: 'white' },
+  { value: 'warning', label: 'Warning', color: '#D97706', textColor: 'white' },
+  { value: 'minor', label: 'Minor', color: '#CA8A04', textColor: 'white' },
+  { value: 'normal', label: 'Normal', color: '#16A34A', textColor: 'white' }
+]
 
 const SLACK_CHANNEL_RULES = [
   (v: string) => !!(v && v.trim()) || 'Slack channel is required.',
@@ -417,20 +651,71 @@ export default class Plugins extends Vue {
   togglingPlugin: string | null = null
 
   plugins: PluginItem[] = []
+  searchQuery = ''
+  statusFilter: 'all' | 'enabled' | 'disabled' = 'all'
+  statusFilterOptions = [
+    { value: 'all', label: 'All' },
+    { value: 'enabled', label: 'Enabled' },
+    { value: 'disabled', label: 'Disabled' }
+  ]
+
+  severityOptions = SEVERITY_OPTIONS
 
   configDialog = false
   activePlugin: PluginItem | null = null
-  activeForm: { enabled: boolean; config: PluginConfigMap } = {
+  activeForm: {
+    enabled: boolean
+    config: PluginConfigMap
+    severities: string[]
+    environments: string[]
+  } = {
     enabled: false,
-    config: {}
+    config: {},
+    severities: [...DEFAULT_SEVERITIES],
+    environments: []
   }
   revealedFields: { [key: string]: boolean } = {}
   formValid = true
   saving = false
   testing = false
+  testSuccess = false
+  private testSuccessTimer: number | null = null
 
   get isDark(): boolean {
     return this.$store.getters.getPreference('isDark')
+  }
+
+  get availableEnvironments(): string[] {
+    const envs = this.$store.getters.getConfig('environments')
+    return Array.isArray(envs) && envs.length > 0
+      ? envs
+      : ['Production', 'Development']
+  }
+
+  get filteredPlugins(): PluginItem[] {
+    const query = (this.searchQuery || '').trim().toLowerCase()
+    return this.plugins.filter(plugin => {
+      if (this.statusFilter === 'enabled' && !plugin.enabled) {
+        return false
+      }
+      if (this.statusFilter === 'disabled' && plugin.enabled) {
+        return false
+      }
+      if (!query) {
+        return true
+      }
+      const meta = this.getPluginMeta(plugin.name)
+      const haystack = [
+        plugin.name,
+        plugin.displayName,
+        plugin.description,
+        meta.shortTitle,
+        (plugin.config && plugin.config.channel) || ''
+      ]
+        .join(' ')
+        .toLowerCase()
+      return haystack.includes(query)
+    })
   }
 
   get activeMeta(): PluginSchemaMeta {
@@ -454,6 +739,22 @@ export default class Plugins extends Vue {
     this.fetchPlugins()
   }
 
+  beforeDestroy() {
+    this.clearTestTimer()
+  }
+
+  clearTestTimer() {
+    if (this.testSuccessTimer !== null) {
+      window.clearTimeout(this.testSuccessTimer)
+      this.testSuccessTimer = null
+    }
+  }
+
+  resetListFilters() {
+    this.searchQuery = ''
+    this.statusFilter = 'all'
+  }
+
   getPluginMeta(name: string): PluginSchemaMeta {
     if (PLUGIN_REGISTRY[name]) {
       return PLUGIN_REGISTRY[name]
@@ -464,26 +765,54 @@ export default class Plugins extends Vue {
     }
   }
 
-  getPluginSummary(plugin: PluginItem): string {
+  getTargetSummary(plugin: PluginItem): string {
     const cfg = plugin.config || {}
     if (plugin.name === 'slack') {
       const channel = (cfg.channel || '').trim()
       if (channel && cfg.hasWebhookUrl) {
-        return `Channel: ${channel}`
+        return channel
       }
       if (channel) {
-        return `Channel: ${channel} (No webhook)`
+        return `${channel} (No webhook)`
       }
-      return 'Not configured'
+      return 'No channel'
     }
     return plugin.enabled ? 'Active' : 'Inactive'
   }
 
-  formatShortUpdated(plugin: PluginItem): string {
-    if (plugin.updatedAt) {
-      return `Updated ${moment.utc(plugin.updatedAt).local().format('D MMM')}`
+  getSeveritySummary(plugin: PluginItem): string {
+    const cfg = plugin.config || {}
+    const sevs: string[] = Array.isArray(cfg.severities) ? cfg.severities : DEFAULT_SEVERITIES
+    if (sevs.length === 0) {
+      return 'Recoveries only'
     }
-    return plugin.config && plugin.config.hasWebhookUrl ? 'Configured' : 'Default'
+    const normalized = sevs.map(s => s.toLowerCase())
+    if (DEFAULT_SEVERITIES.every(s => normalized.includes(s))) {
+      return 'All severities'
+    }
+    if (sevs.length <= 2) {
+      return sevs.map(s => s.charAt(0).toUpperCase() + s.slice(1)).join(', ')
+    }
+    return `${sevs.length} severities`
+  }
+
+  getEnvironmentSummary(plugin: PluginItem): string {
+    const cfg = plugin.config || {}
+    const envs: string[] = Array.isArray(cfg.environments) ? cfg.environments : []
+    if (envs.length === 0) {
+      return ''
+    }
+    if (envs.length === 1) {
+      return envs[0]
+    }
+    return `${envs.length} envs`
+  }
+
+  formatRelativeTime(isoDate: string | null | undefined): string {
+    if (!isoDate) {
+      return ''
+    }
+    return moment.utc(isoDate).fromNow()
   }
 
   async fetchPlugins() {
@@ -515,15 +844,23 @@ export default class Plugins extends Vue {
 
   openConfigModal(plugin: PluginItem) {
     const meta = this.getPluginMeta(plugin.name)
+    const cfg = plugin.config || {}
     const cfgCopy: PluginConfigMap = {}
     meta.fields.forEach(field => {
-      const val = plugin.config ? plugin.config[field.key] : undefined
+      const val = cfg[field.key]
       cfgCopy[field.key] = val !== undefined && val !== null ? String(val) : (field.defaultValue || '')
     })
+    const severities = Array.isArray(cfg.severities) ? [...cfg.severities] : [...DEFAULT_SEVERITIES]
+    const environments = Array.isArray(cfg.environments) ? [...cfg.environments] : []
+
+    this.clearTestTimer()
+    this.testSuccess = false
     this.activePlugin = plugin
     this.activeForm = {
       enabled: Boolean(plugin.enabled),
-      config: cfgCopy
+      config: cfgCopy,
+      severities,
+      environments
     }
     this.revealedFields = {}
     this.configDialog = true
@@ -536,11 +873,26 @@ export default class Plugins extends Vue {
   }
 
   closeConfigModal() {
+    this.clearTestTimer()
+    this.testSuccess = false
     this.configDialog = false
   }
 
   toggleFieldReveal(key: string) {
     this.$set(this.revealedFields, key, !this.revealedFields[key])
+  }
+
+  isSeveritySelected(sev: string): boolean {
+    return this.activeForm.severities.includes(sev)
+  }
+
+  toggleSeverity(sev: string) {
+    const idx = this.activeForm.severities.indexOf(sev)
+    if (idx === -1) {
+      this.activeForm.severities.push(sev)
+    } else {
+      this.activeForm.severities.splice(idx, 1)
+    }
   }
 
   async togglePluginEnabled(plugin: PluginItem, newVal: boolean) {
@@ -564,10 +916,22 @@ export default class Plugins extends Vue {
         `${meta.shortTitle} notifications ${targetVal ? 'enabled' : 'disabled'}.`
       )
     } catch (err) {
-      // Error snackbar handled by axios interceptor; keep original state intact
+      // Error snackbar handled by axios interceptor
     } finally {
       this.togglingPlugin = null
     }
+  }
+
+  buildActivePayloadConfig(): PluginConfigMap {
+    const cleanConfig: PluginConfigMap = {}
+    this.activeMeta.fields.forEach(field => {
+      cleanConfig[field.key] = (this.activeForm.config[field.key] || '').trim()
+    })
+    cleanConfig.severities = [...this.activeForm.severities]
+    cleanConfig.environments = (this.activeForm.environments || [])
+      .map(e => String(e).trim())
+      .filter(Boolean)
+    return cleanConfig
   }
 
   async saveActivePlugin() {
@@ -580,10 +944,6 @@ export default class Plugins extends Vue {
     }
     const pluginName = this.activePlugin.name
     const meta = this.getPluginMeta(pluginName)
-    const cleanConfig: PluginConfigMap = {}
-    meta.fields.forEach(field => {
-      cleanConfig[field.key] = (this.activeForm.config[field.key] || '').trim()
-    })
 
     this.saving = true
     try {
@@ -591,7 +951,7 @@ export default class Plugins extends Vue {
         pluginName,
         {
           enabled: Boolean(this.activeForm.enabled),
-          config: cleanConfig
+          config: this.buildActivePayloadConfig()
         },
         true
       )
@@ -599,7 +959,7 @@ export default class Plugins extends Vue {
         this.replacePluginInList(resp.plugin)
       }
       this.$store.dispatch('notifications/success', `${meta.shortTitle} configuration saved.`)
-      this.configDialog = false
+      this.closeConfigModal()
     } catch (err) {
       // Error snackbar handled by axios interceptor
     } finally {
@@ -616,23 +976,38 @@ export default class Plugins extends Vue {
       return
     }
     const pluginName = this.activePlugin.name
-    const meta = this.getPluginMeta(pluginName)
-    const cleanConfig: PluginConfigMap = {}
-    meta.fields.forEach(field => {
-      cleanConfig[field.key] = (this.activeForm.config[field.key] || '').trim()
-    })
+    const cleanConfig = this.buildActivePayloadConfig()
 
     this.testing = true
+    this.clearTestTimer()
+    this.testSuccess = false
     try {
       if (pluginName === 'slack') {
         const resp = await PluginService.testSlackPlugin({ config: cleanConfig })
+        if (resp && resp.plugin) {
+          this.replacePluginInList(resp.plugin)
+        } else {
+          this.fetchPlugins()
+        }
+        this.testSuccess = true
+        this.testSuccessTimer = window.setTimeout(() => {
+          this.testSuccess = false
+          this.testSuccessTimer = null
+        }, 2500)
         this.$store.dispatch(
           'notifications/success',
           (resp && resp.message) || 'Test notification sent to Slack.'
         )
       }
     } catch (err) {
-      // Error snackbar handled by axios interceptor
+      // Refresh delivery health metadata silently so lastError appears on the card/modal
+      PluginService.getPlugins(true)
+        .then(r => {
+          if (r && r.plugins) {
+            r.plugins.forEach((p: PluginItem) => this.replacePluginInList(p))
+          }
+        })
+        .catch(() => {})
     } finally {
       this.testing = false
     }
@@ -651,10 +1026,15 @@ export default class Plugins extends Vue {
 }
 
 .plugins-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
   padding: 24px 28px 12px 28px;
 }
 
-.plugins-header__inner {
+.plugins-header__left {
   display: flex;
   align-items: center;
 }
@@ -670,8 +1050,96 @@ export default class Plugins extends Vue {
   background-color: rgba(63, 81, 181, 0.1);
 }
 
+.plugins-header__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
+.plugins-search-wrap {
+  width: 230px;
+}
+
+.plugins-search-input--light >>> .v-input__slot {
+  background-color: #ffffff !important;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  min-height: 36px !important;
+}
+
+.plugins-search-input--dark >>> .v-input__slot {
+  background-color: #424242 !important;
+  border: 1px solid #555555;
+  border-radius: 8px;
+  min-height: 36px !important;
+}
+
+.plugin-filter-pills {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: 8px;
+}
+
+.plugin-filter-pills--light {
+  background-color: #f3f4f6;
+  border: 1px solid #e5e7eb;
+}
+
+.plugin-filter-pills--dark {
+  background-color: #303030;
+  border: 1px solid #555555;
+}
+
+.plugin-filter-pill {
+  border: none;
+  background: transparent;
+  padding: 5px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #6b7280;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.plugin-filter-pill--dark {
+  color: #bdbdbd;
+}
+
+.plugin-filter-pill--active {
+  background-color: #ffffff;
+  color: #111827;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+.plugin-filter-pill--active.plugin-filter-pill--dark {
+  background-color: #525252;
+  color: #ffffff;
+}
+
 .plugins-content {
   padding: 12px 28px 28px 28px;
+}
+
+.plugins-empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 48px 24px;
+  border-radius: 10px;
+  text-align: center;
+}
+
+.plugins-empty-state--light {
+  background-color: #ffffff;
+  border: 1px dashed #d1d5db;
+}
+
+.plugins-empty-state--dark {
+  background-color: #424242;
+  border: 1px dashed #616161;
 }
 
 .plugins-grid {
@@ -699,13 +1167,42 @@ export default class Plugins extends Vue {
   }
 }
 
+/* Staggered Entrance Micro-Animation */
+.plugin-card-stagger-enter {
+  opacity: 0;
+  transform: translateY(12px);
+}
+
+.plugin-card-stagger-enter-active {
+  transition: opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--stagger-delay, 0ms);
+}
+
+.plugin-card-stagger-enter-to {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.plugin-card-stagger-leave-active {
+  transition: opacity 180ms ease, transform 180ms ease;
+}
+
+.plugin-card-stagger-leave-to {
+  opacity: 0;
+  transform: translateY(8px);
+}
+
+/* Tactile Hover Lift */
 .plugin-tile {
   display: flex;
   flex-direction: column;
   height: 100%;
   border-radius: 8px;
   cursor: pointer;
-  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  transition: transform 0.2s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
   outline: none;
 }
 
@@ -717,8 +1214,9 @@ export default class Plugins extends Vue {
 
 .plugin-tile--light:hover,
 .plugin-tile--light:focus-visible {
+  transform: translateY(-2px);
   border-color: #cbd5e1;
-  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07);
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
 }
 
 .plugin-tile--dark {
@@ -728,8 +1226,9 @@ export default class Plugins extends Vue {
 
 .plugin-tile--dark:hover,
 .plugin-tile--dark:focus-visible {
+  transform: translateY(-2px);
   border-color: #757575;
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28);
 }
 
 .plugin-tile__top {
@@ -776,7 +1275,8 @@ export default class Plugins extends Vue {
 .plugin-status-pill {
   display: inline-flex;
   align-items: center;
-  padding: 2px 8px;
+  gap: 6px;
+  padding: 2px 9px;
   border-radius: 999px;
   font-size: 11px;
   font-weight: 600;
@@ -792,6 +1292,36 @@ export default class Plugins extends Vue {
 .plugin-status-pill--disabled {
   background-color: rgba(156, 163, 175, 0.18);
   color: #6b7280;
+}
+
+.plugin-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.plugin-status-dot--live {
+  background-color: #16a34a;
+  box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55);
+  animation: pulse-live 2.2s infinite;
+}
+
+.plugin-status-dot--muted {
+  background-color: #9ca3af;
+}
+
+@keyframes pulse-live {
+  0% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0.55);
+  }
+  70% {
+    box-shadow: 0 0 0 6px rgba(22, 163, 74, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(22, 163, 74, 0);
+  }
 }
 
 .plugin-tile__switch {
@@ -822,16 +1352,17 @@ export default class Plugins extends Vue {
   color: #bdbdbd;
 }
 
-.plugin-tile__summary {
+.plugin-tile__meta-chips {
   display: flex;
-  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
 }
 
-.plugin-summary-chip {
+.plugin-meta-chip {
   display: inline-block;
-  padding: 3px 9px;
+  padding: 3px 8px;
   border-radius: 6px;
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 500;
   max-width: 100%;
   overflow: hidden;
@@ -839,12 +1370,12 @@ export default class Plugins extends Vue {
   white-space: nowrap;
 }
 
-.plugin-summary-chip--light {
+.plugin-meta-chip--light {
   background-color: #f3f4f6;
   color: #374151;
 }
 
-.plugin-summary-chip--dark {
+.plugin-meta-chip--dark {
   background-color: #303030;
   color: #e0e0e0;
 }
@@ -854,6 +1385,7 @@ export default class Plugins extends Vue {
   align-items: center;
   justify-content: space-between;
   padding: 10px 12px 10px 16px;
+  gap: 8px;
 }
 
 .plugin-tile__footer--light {
@@ -864,14 +1396,46 @@ export default class Plugins extends Vue {
   border-top: 1px solid #555555;
 }
 
-.plugin-tile__updated {
+.plugin-tile__health {
+  min-width: 0;
+  flex: 1;
+}
+
+.plugin-health {
+  display: inline-flex;
+  align-items: center;
   font-size: 12px;
-  color: #9ca3af;
+  font-weight: 500;
+  max-width: 100%;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.plugin-health--ok {
+  color: #15803d;
+}
+
+.plugin-health--error {
+  color: #dc2626;
+}
+
+.plugin-health--ready {
+  color: #6b7280;
+}
+
+.plugin-ready-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #9ca3af;
+  display: inline-block;
 }
 
 .plugin-tile__configure-btn {
   font-weight: 600;
   letter-spacing: 0.03em;
+  flex-shrink: 0;
 }
 
 .plugin-modal__subhead--light {
@@ -894,8 +1458,40 @@ export default class Plugins extends Vue {
   padding-top: 8px;
 }
 
+.plugin-section-label {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b7280;
+}
+
+.plugin-severity-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.plugin-severity-chip {
+  cursor: pointer;
+  margin: 0 !important;
+  transition: transform 0.12s ease;
+}
+
+.plugin-severity-chip:hover {
+  transform: translateY(-1px);
+}
+
+.plugin-modal__audit-box {
+  padding-top: 4px;
+}
+
 .plugin-modal__audit {
   display: flex;
   align-items: center;
+}
+
+.plugin-test-btn {
+  transition: background-color 0.25s ease, color 0.25s ease, border-color 0.25s ease;
 }
 </style>

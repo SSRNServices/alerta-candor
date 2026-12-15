@@ -245,7 +245,12 @@ CREATE TABLE IF NOT EXISTS plugin_configs (
     enabled boolean NOT NULL DEFAULT TRUE,
     config jsonb NOT NULL DEFAULT '{}'::jsonb,
     updated_at timestamp without time zone DEFAULT (NOW() AT TIME ZONE 'utc'),
-    updated_by text
+    updated_by text,
+    last_sent_at timestamp without time zone,
+    last_error text
 );
+
+ALTER TABLE plugin_configs ADD COLUMN IF NOT EXISTS last_sent_at timestamp without time zone;
+ALTER TABLE plugin_configs ADD COLUMN IF NOT EXISTS last_error text;
 
 
