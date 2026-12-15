@@ -1,12 +1,15 @@
+import html
 import inspect
 import logging
 import os
 import threading
 from collections import OrderedDict
+from contextlib import contextmanager
 from importlib.metadata import PackageNotFoundError
 from importlib.metadata import entry_points as _entry_points
 from typing import TYPE_CHECKING, Any, Dict, Optional
 
+import requests
 from flask import Config, Flask, current_app
 
 from alerta.plugins import PluginBase, app
@@ -14,6 +17,9 @@ from alerta.plugins import PluginBase, app
 LOG = logging.getLogger('alerta.plugins')
 _slack_override_tls = threading.local()
 _slack_delivery_tls = threading.local()
+_telegram_tls = threading.local()
+
+TELEGRAM_API_BASE = 'https://api.telegram.org'
 
 if TYPE_CHECKING:
     from typing import Iterable, Tuple  # noqa
@@ -75,6 +81,65 @@ def _install_slack_requests_observer() -> None:
         LOG.debug('Could not attach Slack requests observer: %s', exc)
 
 
+def _alert_matches_filters(
+    alert: 'Alert',
+    cfg: Dict[str, Any],
+    status: Optional[str] = None,
+    plugin_label: str = 'Plugin',
+) -> bool:
+    """Evaluate severity (with recovery pass-through) and environment filters."""
+    from alerta.models.plugin_config import RECOVERY_SEVERITIES
+
+    alert_sev = (getattr(alert, 'severity', '') or '').strip().lower()
+    effective_status = (status if status is not None else getattr(alert, 'status', '') or '').strip().lower()
+    is_recovery = alert_sev in RECOVERY_SEVERITIES or effective_status in ('closed', 'normal', 'ok', 'cleared')
+
+    allowed_severities = cfg.get('severities')
+    if allowed_severities is not None and not is_recovery:
+        allowed_sev_set = {str(s).strip().lower() for s in allowed_severities}
+        if alert_sev not in allowed_sev_set:
+            LOG.debug('%s plugin skipped alert due to severity filter (%s).', plugin_label, alert_sev)
+            return False
+
+    allowed_envs = [str(e).strip() for e in (cfg.get('environments') or []) if str(e).strip()]
+    if allowed_envs:
+        alert_env = (getattr(alert, 'environment', '') or '').strip().lower()
+        if alert_env not in {e.lower() for e in allowed_envs}:
+            LOG.debug('%s plugin skipped alert due to environment filter (%s).', plugin_label, alert_env)
+            return False
+
+    return True
+
+
+def extract_telegram_error(resp: Any) -> str:
+    """Return Telegram's API description field when present, else HTTP status/text."""
+    try:
+        body = resp.json()
+        if isinstance(body, dict) and body.get('description'):
+            return str(body['description']).strip()[:300]
+    except Exception:
+        pass
+    err_text = (getattr(resp, 'text', '') or getattr(resp, 'reason', '') or '').strip()
+    status = getattr(resp, 'status_code', None)
+    if err_text:
+        return err_text[:300]
+    return f'Telegram HTTP {status}' if status is not None else 'Unknown error from Telegram'
+
+
+@contextmanager
+def telegram_process_alert_context():
+    """Defer correlated/duplicate status_change notifications during process_alert to post_receive."""
+    prev_in_process = getattr(_telegram_tls, 'in_process_alert', False)
+    prev_changed_ids = getattr(_telegram_tls, 'status_changed_ids', None)
+    _telegram_tls.in_process_alert = True
+    _telegram_tls.status_changed_ids = set()
+    try:
+        yield
+    finally:
+        _telegram_tls.in_process_alert = prev_in_process
+        _telegram_tls.status_changed_ids = prev_changed_ids
+
+
 class DynamicSlackPluginWrapper(PluginBase):
     """Wrap alerta-slack to enforce PostgreSQL plugin_configs settings and delivery tracking."""
 
@@ -101,24 +166,7 @@ class DynamicSlackPluginWrapper(PluginBase):
 
     @staticmethod
     def _alert_matches_filters(alert: 'Alert', cfg: Dict[str, Any]) -> bool:
-        from alerta.models.plugin_config import RECOVERY_SEVERITIES
-
-        alert_sev = (getattr(alert, 'severity', '') or '').strip().lower()
-        allowed_severities = cfg.get('severities')
-        if allowed_severities is not None and alert_sev not in RECOVERY_SEVERITIES:
-            allowed_sev_set = {str(s).strip().lower() for s in allowed_severities}
-            if alert_sev not in allowed_sev_set:
-                LOG.debug('Slack plugin skipped alert due to severity filter (%s).', alert_sev)
-                return False
-
-        allowed_envs = [str(e).strip() for e in (cfg.get('environments') or []) if str(e).strip()]
-        if allowed_envs:
-            alert_env = (getattr(alert, 'environment', '') or '').strip().lower()
-            if alert_env not in {e.lower() for e in allowed_envs}:
-                LOG.debug('Slack plugin skipped alert due to environment filter (%s).', alert_env)
-                return False
-
-        return True
+        return _alert_matches_filters(alert, cfg, plugin_label='Slack')
 
     def _resolve_runtime_settings(self, alert: 'Alert', kwargs: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         from alerta.models.plugin_config import plugin_config_cache
@@ -243,6 +291,154 @@ class DynamicSlackPluginWrapper(PluginBase):
         return self._plugin.delete(alert, **kwargs)
 
 
+class DynamicTelegramPlugin(PluginBase):
+    """Runtime dispatcher that sends Telegram Bot API HTML alerts from plugin_configs."""
+
+    def __init__(self, flask_app: Optional[Flask] = None) -> None:
+        super().__init__('telegram')
+        self.name = 'telegram'
+        self._flask_app = flask_app
+
+    @staticmethod
+    def _escape_html(value: Any) -> str:
+        return html.escape(str(value or ''), quote=False)
+
+    def _resolve_dashboard_url(self) -> str:
+        cfg_url = ''
+        try:
+            cfg_url = current_app.config.get('DASHBOARD_URL') or ''
+        except RuntimeError:
+            if self._flask_app is not None:
+                cfg_url = self._flask_app.config.get('DASHBOARD_URL') or ''
+        return (os.environ.get('DASHBOARD_URL') or cfg_url or 'http://localhost:8085').strip().rstrip('/')
+
+    def _build_html_message(
+        self,
+        alert: 'Alert',
+        status: Optional[str] = None,
+        text: Optional[str] = None,
+    ) -> str:
+        effective_status = (status or getattr(alert, 'status', '') or 'open').strip().lower()
+        effective_severity = (getattr(alert, 'severity', '') or 'unknown').strip().lower()
+        origin = (getattr(alert, 'origin', None) or '').strip() or (getattr(alert, 'resource', None) or 'unknown')
+        resource = (getattr(alert, 'resource', None) or '').strip() or 'N/A'
+        alert_text = (
+            text if (text is not None and str(text).strip()) else (getattr(alert, 'text', None) or '')
+        ) or 'No details provided.'
+        alert_id = getattr(alert, 'id', '') or ''
+        alert_url = f'{self._resolve_dashboard_url()}/#/alert/{alert_id}'
+
+        is_restored = effective_status == 'closed' or effective_severity in ('normal', 'ok', 'cleared')
+        if is_restored:
+            header = f'🟢 <b>LINK RESTORED</b> — <b>{self._escape_html(origin)}</b>'
+        else:
+            header = f'🔴 <b>LINK DOWN</b> — <b>{self._escape_html(origin)}</b>'
+
+        lines = [
+            header,
+            f'<b>Status:</b> {self._escape_html(effective_status.capitalize())} ({self._escape_html(effective_severity.capitalize())})',
+            f'<b>Interface / Resource:</b> {self._escape_html(resource)}',
+            f'<b>Details:</b> {self._escape_html(alert_text)}',
+            f'<a href="{html.escape(alert_url, quote=True)}">Open in Alerta</a>',
+        ]
+        return '\n'.join(lines)
+
+    @staticmethod
+    def _record_delivery(error: Optional[str] = None) -> None:
+        from alerta.app import db
+        from alerta.models.plugin_config import plugin_config_cache
+
+        try:
+            db.record_plugin_delivery('telegram', error=error)
+            plugin_config_cache.invalidate('telegram')
+        except Exception as db_exc:
+            LOG.warning('Failed to record Telegram delivery status: %s', db_exc)
+
+    def _dispatch(
+        self,
+        alert: 'Alert',
+        status: Optional[str] = None,
+        text: Optional[str] = None,
+    ) -> None:
+        from alerta.models.plugin_config import plugin_config_cache
+
+        try:
+            row = plugin_config_cache.get('telegram')
+        except Exception as exc:
+            LOG.debug('Telegram plugin skipped (plugin_configs unavailable): %s', exc)
+            return
+
+        if not row or not row.get('enabled', False):
+            return
+
+        cfg = row.get('config') or {}
+        bot_token = (cfg.get('bot_token') or '').strip()
+        chat_id = (cfg.get('chat_id') or '').strip()
+        if not bot_token or not chat_id:
+            return
+
+        if not _alert_matches_filters(alert, cfg, status=status, plugin_label='Telegram'):
+            return
+
+        message_html = self._build_html_message(alert, status=status, text=text)
+        url = f'{TELEGRAM_API_BASE}/bot{bot_token}/sendMessage'
+        payload = {
+            'chat_id': chat_id,
+            'text': message_html,
+            'parse_mode': 'HTML',
+            'disable_web_page_preview': True,
+        }
+
+        try:
+            resp = requests.post(url, json=payload, timeout=8)
+        except Exception as exc:
+            LOG.warning('Telegram notification delivery failed (alert preserved): %s', exc)
+            self._record_delivery(error=str(exc)[:300])
+            return
+
+        ok_flag = False
+        if resp.status_code == 200:
+            try:
+                body = resp.json()
+                ok_flag = isinstance(body, dict) and body.get('ok') is True
+            except Exception:
+                ok_flag = False
+
+        if ok_flag:
+            self._record_delivery(error=None)
+        else:
+            err_msg = extract_telegram_error(resp)
+            LOG.warning('Telegram API returned error (alert preserved): %s', err_msg)
+            self._record_delivery(error=err_msg)
+
+    def pre_receive(self, alert: 'Alert', **kwargs) -> 'Alert':
+        return alert
+
+    def post_receive(self, alert: 'Alert', **kwargs) -> Optional['Alert']:
+        changed_ids = getattr(_telegram_tls, 'status_changed_ids', None) or set()
+        if getattr(alert, 'repeat', False) and getattr(alert, 'id', None) not in changed_ids:
+            return None
+        try:
+            self._dispatch(alert)
+        except Exception as exc:
+            LOG.warning('Telegram post_receive failed (alert preserved): %s', exc)
+            self._record_delivery(error=str(exc)[:300])
+        return None
+
+    def status_change(self, alert: 'Alert', status: str, text: str, **kwargs) -> Any:
+        if getattr(_telegram_tls, 'in_process_alert', False):
+            changed_ids = getattr(_telegram_tls, 'status_changed_ids', None)
+            if changed_ids is not None:
+                changed_ids.add(getattr(alert, 'id', None))
+            return None
+        try:
+            self._dispatch(alert, status=status, text=text)
+        except Exception as exc:
+            LOG.warning('Telegram status_change failed (alert preserved): %s', exc)
+            self._record_delivery(error=str(exc)[:300])
+        return None
+
+
 class Plugins:
 
     def __init__(self) -> None:
@@ -267,15 +463,24 @@ class Plugins:
 
         for name in self.config['PLUGINS']:
             try:
-                plugin = ep_map[name].load()
-                if plugin:
-                    instance = plugin()
-                    if name == 'slack':
-                        instance = DynamicSlackPluginWrapper(instance, app)
-                    self.plugins[name] = instance
-                    LOG.info(f"Server plugin '{name}' loaded.")
+                if name in ep_map:
+                    plugin = ep_map[name].load()
+                    if plugin:
+                        instance = plugin()
+                        if name == 'slack':
+                            instance = DynamicSlackPluginWrapper(instance, app)
+                        self.plugins[name] = instance
+                        LOG.info(f"Server plugin '{name}' loaded.")
+                elif name == 'telegram':
+                    self.plugins['telegram'] = DynamicTelegramPlugin(app)
+                    LOG.info("Server plugin 'telegram' loaded.")
+                else:
+                    raise KeyError(name)
             except Exception as e:
                 LOG.error(f"Failed to load plugin '{name}': {str(e)}")
+        if 'telegram' not in self.plugins and ('slack' in self.plugins or not app.config.get('TESTING')):
+            self.plugins['telegram'] = DynamicTelegramPlugin(app)
+            LOG.info("Server plugin 'telegram' loaded.")
         LOG.info(f"All server plugins enabled: {', '.join(self.plugins.keys())}")
         try:
             try:

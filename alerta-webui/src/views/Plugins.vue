@@ -321,7 +321,7 @@
 
           <div class="mt-3 plugin-modal__enable-row">
             <span class="body-2 font-weight-medium">
-              Enable Notifications
+              Enable {{ activeMeta.shortTitle }} Notifications
             </span>
             <v-switch
               v-model="activeForm.enabled"
@@ -599,6 +599,40 @@ const SLACK_WEBHOOK_RULES = [
   }
 ]
 
+const TELEGRAM_BOT_TOKEN_RULES = [
+  (v: string) => {
+    const val = (v || '').trim()
+    if (!val) {
+      return true
+    }
+    if (/\s/.test(val) || !val.includes(':')) {
+      return 'Bot token must contain \':\' without spaces (e.g., 123456789:ABC...)'
+    }
+    const [botId, secret] = val.split(':', 2)
+    return (
+      (Boolean(botId) && Boolean(secret)) ||
+      'Bot token must be in <bot_id>:<secret> format.'
+    )
+  }
+]
+
+const TELEGRAM_CHAT_ID_RULES = [
+  (v: string) => {
+    const val = (v || '').trim()
+    if (!val) {
+      return true
+    }
+    if (/^https?:\/\//i.test(val) || val.toLowerCase().includes('t.me/')) {
+      return 'Enter a numeric ID (e.g., -1001234567890) or @channel_username, not a URL.'
+    }
+    return (
+      /^-?\d+$/.test(val) ||
+      /^@[A-Za-z0-9_]{3,}$/.test(val) ||
+      'Must be a numeric group/channel ID (e.g., -1001234567890) or @channel_username.'
+    )
+  }
+]
+
 const PLUGIN_REGISTRY: { [name: string]: PluginSchemaMeta } = {
   slack: {
     shortTitle: 'Slack',
@@ -624,6 +658,34 @@ const PLUGIN_REGISTRY: { [name: string]: PluginSchemaMeta } = {
         secret: true,
         defaultValue: '',
         rules: SLACK_WEBHOOK_RULES
+      }
+    ]
+  },
+  telegram: {
+    shortTitle: 'Telegram',
+    displayName: 'Telegram',
+    defaultDescription: 'Send real-time outage and recovery alerts to a Telegram group or channel via Bot API.',
+    icon: 'mdi-send',
+    iconColor: '#26A5E4',
+    badgeBg: '#E0F2FE',
+    supportsTest: true,
+    fields: [
+      {
+        key: 'bot_token',
+        label: 'Telegram Bot Token',
+        placeholder: '123456789:ABCdefGHIjklMNOpqrsTUVwxyz',
+        hint: 'Obtained from @BotFather',
+        secret: true,
+        defaultValue: '',
+        rules: TELEGRAM_BOT_TOKEN_RULES
+      },
+      {
+        key: 'chat_id',
+        label: 'Chat / Group ID',
+        placeholder: '-1001234567890',
+        hint: 'Negative group/supergroup ID (e.g., -100...) or @channel_username',
+        defaultValue: '',
+        rules: TELEGRAM_CHAT_ID_RULES
       }
     ]
   }
@@ -710,7 +772,8 @@ export default class Plugins extends Vue {
         plugin.displayName,
         plugin.description,
         meta.shortTitle,
-        (plugin.config && plugin.config.channel) || ''
+        (plugin.config && plugin.config.channel) || '',
+        (plugin.config && plugin.config.chat_id) || ''
       ]
         .join(' ')
         .toLowerCase()
@@ -731,6 +794,12 @@ export default class Plugins extends Vue {
     }
     if (this.activePlugin.name === 'slack') {
       return Boolean((this.activeForm.config.webhook_url || '').trim())
+    }
+    if (this.activePlugin.name === 'telegram') {
+      return Boolean(
+        (this.activeForm.config.bot_token || '').trim() &&
+          (this.activeForm.config.chat_id || '').trim()
+      )
     }
     return true
   }
@@ -776,6 +845,16 @@ export default class Plugins extends Vue {
         return `${channel} (No webhook)`
       }
       return 'No channel'
+    }
+    if (plugin.name === 'telegram') {
+      const chatId = (cfg.chat_id || '').trim()
+      if (chatId && cfg.hasBotToken) {
+        return `Chat ID: ${chatId}`
+      }
+      if (chatId) {
+        return `Chat ID: ${chatId} (No token)`
+      }
+      return 'Not configured'
     }
     return plugin.enabled ? 'Active' : 'Inactive'
   }
@@ -982,9 +1061,14 @@ export default class Plugins extends Vue {
     this.clearTestTimer()
     this.testSuccess = false
     try {
+      let resp: any = null
       if (pluginName === 'slack') {
-        const resp = await PluginService.testSlackPlugin({ config: cleanConfig })
-        if (resp && resp.plugin) {
+        resp = await PluginService.testSlackPlugin({ config: cleanConfig })
+      } else if (pluginName === 'telegram') {
+        resp = await PluginService.testTelegramPlugin({ config: cleanConfig })
+      }
+      if (resp) {
+        if (resp.plugin) {
           this.replacePluginInList(resp.plugin)
         } else {
           this.fetchPlugins()
@@ -996,7 +1080,7 @@ export default class Plugins extends Vue {
         }, 2500)
         this.$store.dispatch(
           'notifications/success',
-          (resp && resp.message) || 'Test notification sent to Slack.'
+          resp.message || `Test notification sent to ${this.activeMeta.shortTitle}.`
         )
       }
     } catch (err) {

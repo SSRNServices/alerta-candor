@@ -15,8 +15,11 @@ from alerta.models.plugin_config import (
     validate_severities,
     validate_slack_channel,
     validate_slack_webhook_url,
+    validate_telegram_bot_token,
+    validate_telegram_chat_id,
 )
 from alerta.utils.audit import admin_audit_trail
+from alerta.utils.plugin import TELEGRAM_API_BASE, extract_telegram_error
 from alerta.utils.response import jsonp
 
 from . import api
@@ -84,6 +87,21 @@ def update_plugin(plugin_name):
                         else incoming_cfg.get('webhookUrl')
                     )
                     merged_cfg['webhook_url'] = validate_slack_webhook_url(raw_url or '')
+            elif plugin_name == 'telegram':
+                if 'bot_token' in incoming_cfg or 'botToken' in incoming_cfg:
+                    raw_token = (
+                        incoming_cfg.get('bot_token')
+                        if 'bot_token' in incoming_cfg
+                        else incoming_cfg.get('botToken')
+                    )
+                    merged_cfg['bot_token'] = validate_telegram_bot_token(raw_token or '')
+                if 'chat_id' in incoming_cfg or 'chatId' in incoming_cfg:
+                    raw_chat_id = (
+                        incoming_cfg.get('chat_id')
+                        if 'chat_id' in incoming_cfg
+                        else incoming_cfg.get('chatId')
+                    )
+                    merged_cfg['chat_id'] = validate_telegram_chat_id(raw_chat_id or '')
             else:
                 merged_cfg.update(incoming_cfg)
 
@@ -194,3 +212,84 @@ def test_slack_plugin():
     plugin_config_cache.invalidate('slack')
     status_code = 400 if 400 <= resp.status_code < 500 else 502
     raise ApiError(err_msg, status_code)
+
+
+@api.route('/admin/plugins/telegram/test', methods=['OPTIONS', 'POST'])
+@cross_origin()
+@permission(Scope.admin)
+@jsonp
+def test_telegram_plugin():
+    data = request.get_json(silent=True) or {}
+    if not isinstance(data, dict):
+        raise ApiError('must supply JSON payload', 400)
+
+    req_cfg = data.get('config') if isinstance(data.get('config'), dict) else {}
+    existing = db.get_plugin_config('telegram')
+    saved_cfg = dict(existing.config or {}) if existing and existing.config else {}
+
+    try:
+        if 'bot_token' in req_cfg and (req_cfg.get('bot_token') or '').strip():
+            bot_token = validate_telegram_bot_token(req_cfg.get('bot_token'))
+        elif 'botToken' in req_cfg and (req_cfg.get('botToken') or '').strip():
+            bot_token = validate_telegram_bot_token(req_cfg.get('botToken'))
+        else:
+            bot_token = (saved_cfg.get('bot_token') or '').strip()
+
+        if 'chat_id' in req_cfg and (req_cfg.get('chat_id') or '').strip():
+            chat_id = validate_telegram_chat_id(req_cfg.get('chat_id'))
+        elif 'chatId' in req_cfg and (req_cfg.get('chatId') or '').strip():
+            chat_id = validate_telegram_chat_id(req_cfg.get('chatId'))
+        else:
+            chat_id = (saved_cfg.get('chat_id') or '').strip()
+
+        if 'severities' in req_cfg:
+            validate_severities(req_cfg['severities'])
+        if 'environments' in req_cfg:
+            validate_environments(req_cfg['environments'])
+    except ValueError as e:
+        raise ApiError(str(e), 400)
+
+    if not bot_token:
+        raise ApiError('Telegram Bot Token is not configured.', 400)
+    if not chat_id:
+        raise ApiError('Telegram Chat ID is not configured.', 400)
+
+    url = f'{TELEGRAM_API_BASE}/bot{bot_token}/sendMessage'
+    payload = {
+        'chat_id': chat_id,
+        'text': '✅ <b>Alerta Test Notification</b> — Telegram bot configuration verified.',
+        'parse_mode': 'HTML',
+        'disable_web_page_preview': True,
+    }
+
+    try:
+        resp = requests.post(url, json=payload, timeout=8)
+    except requests.RequestException as e:
+        err_msg = f'Failed to connect to Telegram API: {str(e)}'
+        db.record_plugin_delivery('telegram', error=err_msg)
+        plugin_config_cache.invalidate('telegram')
+        raise ApiError(err_msg, 502)
+
+    ok_flag = False
+    if resp.status_code == 200:
+        try:
+            body = resp.json()
+            ok_flag = isinstance(body, dict) and body.get('ok') is True
+        except ValueError:
+            ok_flag = False
+
+    if ok_flag:
+        updated = db.record_plugin_delivery('telegram', error=None)
+        plugin_config_cache.invalidate('telegram')
+        return jsonify(
+            status='ok',
+            message=f'Test notification sent to Telegram ({chat_id}).',
+            chatId=chat_id,
+            plugin=serialize_plugin_row(updated, reveal=_should_reveal()) if updated else None,
+        )
+
+    tg_error = extract_telegram_error(resp)
+    db.record_plugin_delivery('telegram', error=tg_error)
+    plugin_config_cache.invalidate('telegram')
+    status_code = 400 if 400 <= resp.status_code < 500 else 502
+    raise ApiError(tg_error, status_code)

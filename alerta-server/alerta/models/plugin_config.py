@@ -9,8 +9,11 @@ from alerta.utils.format import DateTime
 SLACK_WEBHOOK_PREFIX = 'https://hooks.slack.com/'
 _CHANNEL_NAME_RE = re.compile(r'^#[A-Za-z0-9._-]+$')
 _CHANNEL_ID_RE = re.compile(r'^[CGD][A-Za-z0-9]{4,}$')
+_TELEGRAM_CHAT_ID_NUM_RE = re.compile(r'^-?\d+$')
+_TELEGRAM_CHAT_ID_USER_RE = re.compile(r'^@[A-Za-z0-9_]{3,}$')
 
 DEFAULT_PLUGIN_SEVERITIES: List[str] = ['critical', 'major', 'warning', 'minor', 'normal']
+DEFAULT_TELEGRAM_SEVERITIES: List[str] = ['critical', 'major', 'warning', 'normal']
 RECOVERY_SEVERITIES = ('normal', 'cleared', 'ok')
 VALID_SEVERITIES = {
     'security',
@@ -40,6 +43,57 @@ def mask_webhook_url(url: str) -> str:
     if url.startswith(services_prefix) and len(url) > len(services_prefix) + 4:
         return f'{services_prefix}****{url[-4:]}'
     return f'{url[:28]}****{url[-4:]}'
+
+
+def mask_bot_token(token: str) -> str:
+    """Return a redacted representation of a Telegram Bot API token."""
+    token = (token or '').strip()
+    if not token:
+        return ''
+    if ':' in token:
+        bot_id, secret = token.split(':', 1)
+        if len(secret) <= 4:
+            return f'{bot_id}:{"*" * len(secret)}'
+        return f'{bot_id}:****{secret[-4:]}'
+    if len(token) <= 8:
+        return '*' * len(token)
+    return f'{token[:4]}****{token[-4:]}'
+
+
+def validate_telegram_bot_token(bot_token: Any) -> str:
+    """Validate a Telegram Bot API token when provided."""
+    if not isinstance(bot_token, str):
+        raise ValueError('Telegram Bot Token must be a string.')
+    value = bot_token.strip()
+    if not value:
+        return ''
+    if ':' not in value or any(ch.isspace() for ch in value):
+        raise ValueError("Invalid Telegram Bot Token: must contain ':' without spaces (e.g. 123456789:ABC...).")
+    bot_id, secret = value.split(':', 1)
+    if not bot_id or not secret:
+        raise ValueError("Invalid Telegram Bot Token: must be in '<bot_id>:<secret>' format.")
+    return value
+
+
+def validate_telegram_chat_id(chat_id: Any) -> str:
+    """Validate a Telegram numeric group/channel ID or @channelusername when provided."""
+    if not isinstance(chat_id, str):
+        raise ValueError('Telegram Chat ID must be a string.')
+    value = chat_id.strip()
+    if not value:
+        return ''
+    lowered = value.lower()
+    if lowered.startswith(('http://', 'https://')) or 't.me/' in lowered:
+        raise ValueError(
+            'Invalid Telegram Chat ID: enter a numeric ID (e.g. -1001234567890) '
+            'or @channel_username, not a URL.'
+        )
+    if not (_TELEGRAM_CHAT_ID_NUM_RE.fullmatch(value) or _TELEGRAM_CHAT_ID_USER_RE.fullmatch(value)):
+        raise ValueError(
+            'Invalid Telegram Chat ID: must be a numeric group/channel ID '
+            '(e.g. -1001234567890) or @channel_username.'
+        )
+    return value
 
 
 def validate_slack_channel(channel: Any) -> str:
@@ -124,24 +178,44 @@ def validate_environments(environments: Any) -> List[str]:
 def serialize_plugin_row(row: Any, reveal: bool = False) -> Dict[str, Any]:
     """Convert a database plugin_configs row into an API-ready dictionary."""
     raw_config = dict(row.config or {}) if getattr(row, 'config', None) else {}
-    webhook_url = (raw_config.get('webhook_url') or '').strip()
-    channel = (raw_config.get('channel') or '#alerts').strip()
+    default_sevs = DEFAULT_TELEGRAM_SEVERITIES if row.name == 'telegram' else DEFAULT_PLUGIN_SEVERITIES
     severities = raw_config.get('severities')
     if severities is None:
-        severities = list(DEFAULT_PLUGIN_SEVERITIES)
+        severities = list(default_sevs)
     environments = raw_config.get('environments')
     if environments is None:
         environments = []
 
-    config_payload: Dict[str, Any] = {
-        'channel': channel,
-        'webhookUrlMasked': mask_webhook_url(webhook_url),
-        'hasWebhookUrl': bool(webhook_url),
-        'severities': list(severities),
-        'environments': list(environments),
-    }
-    if reveal:
-        config_payload['webhook_url'] = webhook_url
+    if row.name == 'slack':
+        webhook_url = (raw_config.get('webhook_url') or '').strip()
+        channel = (raw_config.get('channel') or '#alerts').strip()
+        config_payload: Dict[str, Any] = {
+            'channel': channel,
+            'webhookUrlMasked': mask_webhook_url(webhook_url),
+            'hasWebhookUrl': bool(webhook_url),
+            'severities': list(severities),
+            'environments': list(environments),
+        }
+        if reveal:
+            config_payload['webhook_url'] = webhook_url
+    elif row.name == 'telegram':
+        bot_token = (raw_config.get('bot_token') or '').strip()
+        chat_id = (raw_config.get('chat_id') or '').strip()
+        config_payload = {
+            'chat_id': chat_id,
+            'botTokenMasked': mask_bot_token(bot_token),
+            'hasBotToken': bool(bot_token),
+            'severities': list(severities),
+            'environments': list(environments),
+        }
+        if reveal:
+            config_payload['bot_token'] = bot_token
+    else:
+        config_payload = {
+            **raw_config,
+            'severities': list(severities),
+            'environments': list(environments),
+        }
 
     updated_at = getattr(row, 'updated_at', None)
     last_sent_at = getattr(row, 'last_sent_at', None)

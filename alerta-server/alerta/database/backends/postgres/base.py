@@ -123,7 +123,7 @@ class Backend(Database):
             VALUES (%(name)s, %(display_name)s, %(description)s, %(enabled)s, %(config)s, NOW() AT TIME ZONE 'utc', %(updated_by)s)
             ON CONFLICT (name) DO NOTHING
         """
-        params = {
+        slack_params = {
             'name': 'slack',
             'display_name': 'Slack Notifications',
             'description': 'Send real-time outage and recovery cards to a Slack channel via Incoming Webhook.',
@@ -136,8 +136,23 @@ class Backend(Database):
             }),
             'updated_by': 'system',
         }
+        telegram_params = {
+            'name': 'telegram',
+            'display_name': 'Telegram',
+            'description': 'Send real-time outage and recovery alerts to a Telegram group or channel via Bot API.',
+            'enabled': False,
+            'config': Json({
+                'bot_token': '',
+                'chat_id': '',
+                'severities': ['critical', 'major', 'warning', 'normal'],
+                'environments': [],
+            }),
+            'updated_by': 'system',
+        }
         try:
-            conn.cursor().execute(seed_sql, params)
+            cursor = conn.cursor()
+            cursor.execute(seed_sql, slack_params)
+            cursor.execute(seed_sql, telegram_params)
             conn.commit()
         except Exception as e:
             conn.rollback()

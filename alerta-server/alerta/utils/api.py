@@ -64,40 +64,43 @@ def process_alert(alert: Alert) -> Alert:
         if not alert:
             raise SyntaxError(f"Plugin '{plugin.name}' pre-receive hook did not return modified alert")
 
-    try:
-        is_duplicate = alert.is_duplicate()
-        if is_duplicate:
-            alert = alert.deduplicate(is_duplicate)
-        else:
-            is_correlated = alert.is_correlated()
-            if is_correlated:
-                alert = alert.update(is_correlated)
-            else:
-                alert = alert.create()
-    except Exception as e:
-        raise ApiError(str(e))
+    from alerta.utils.plugin import telegram_process_alert_context
 
-    wanted_plugins, wanted_config = plugins.routing(alert)
-
-    alert_was_updated: bool = False
-    for plugin in wanted_plugins:
-        if skip_plugins:
-            break
+    with telegram_process_alert_context():
         try:
-            if _accepts_config(plugin.post_receive):
-                updated = plugin.post_receive(alert, config=wanted_config)
+            is_duplicate = alert.is_duplicate()
+            if is_duplicate:
+                alert = alert.deduplicate(is_duplicate)
             else:
-                updated = plugin.post_receive(alert)
-        except AlertaException:
-            raise
+                is_correlated = alert.is_correlated()
+                if is_correlated:
+                    alert = alert.update(is_correlated)
+                else:
+                    alert = alert.create()
         except Exception as e:
-            if current_app.config['PLUGINS_RAISE_ON_ERROR']:
-                raise ApiError(f"Error while running post-receive plugin '{plugin.name}': {str(e)}")
-            else:
-                logging.error(f"Error while running post-receive plugin '{plugin.name}': {str(e)}")
-        if updated:
-            alert = updated
-            alert_was_updated = True
+            raise ApiError(str(e))
+
+        wanted_plugins, wanted_config = plugins.routing(alert)
+
+        alert_was_updated: bool = False
+        for plugin in wanted_plugins:
+            if skip_plugins:
+                break
+            try:
+                if _accepts_config(plugin.post_receive):
+                    updated = plugin.post_receive(alert, config=wanted_config)
+                else:
+                    updated = plugin.post_receive(alert)
+            except AlertaException:
+                raise
+            except Exception as e:
+                if current_app.config['PLUGINS_RAISE_ON_ERROR']:
+                    raise ApiError(f"Error while running post-receive plugin '{plugin.name}': {str(e)}")
+                else:
+                    logging.error(f"Error while running post-receive plugin '{plugin.name}': {str(e)}")
+            if updated:
+                alert = updated
+                alert_was_updated = True
 
     if alert_was_updated:
         alert.update_tags(alert.tags)

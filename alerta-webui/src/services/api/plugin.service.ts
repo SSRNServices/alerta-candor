@@ -13,5 +13,8 @@ export default {
   },
   testSlackPlugin(data: object = {}) {
     return api.post('/admin/plugins/slack/test', data)
+  },
+  testTelegramPlugin(data: object = {}) {
+    return api.post('/admin/plugins/telegram/test', data)
   }
 }
