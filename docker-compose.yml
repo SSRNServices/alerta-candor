@@ -34,6 +34,7 @@ services:
       - .env
     environment:
       ALERTA_SVR_CONF_FILE: /app/alertad.conf
+      DEBUG: "False"
       DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
       AUTH_REQUIRED: "True"
       SIGNUP_ENABLED: "False"
@@ -43,6 +44,11 @@ services:
       SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
       SLACK_CHANNEL: ${SLACK_CHANNEL:-#alerts}
       DASHBOARD_URL: ${DASHBOARD_URL:-http://localhost:8085}
+      GUNICORN_WORKERS: ${GUNICORN_WORKERS:-4}
+      GUNICORN_THREADS: ${GUNICORN_THREADS:-2}
+      GUNICORN_TIMEOUT: ${GUNICORN_TIMEOUT:-60}
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://localhost:8080/_ || exit 1"]
       interval: 10s
@@ -60,8 +66,11 @@ services:
     depends_on:
       alerta-api:
         condition: service_healthy
+    # Bind to 127.0.0.1 in production behind host Nginx HTTPS; set ALERTA_BIND_ADDR=0.0.0.0 only for temporary direct IP access
     ports:
-      - "8085:80"
+      - "${ALERTA_BIND_ADDR:-127.0.0.1}:${ALERTA_PORT:-8085}:80"
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "wget -q --spider http://127.0.0.1/ || exit 1"]
       interval: 10s
@@ -83,6 +92,8 @@ services:
       - .env
     volumes:
       - pollerdata:/data
+    security_opt:
+      - no-new-privileges:true
     healthcheck:
       test: ["CMD-SHELL", "python -c \"import os,sys,time; p='/tmp/poller_healthy'; sys.exit(0 if os.path.exists(p) and (time.time()-os.path.getmtime(p))<180 else 1)\""]
       interval: 30s
@@ -103,6 +114,8 @@ services:
       ALERTA_API_KEY: ${ALERTA_API_KEY}
       SNMP_COMMUNITY: ${SNMP_COMMUNITY:-public}
       SNMP_TRAP_PORT: 162
+    security_opt:
+      - no-new-privileges:true
     depends_on:
       alerta-api:
         condition: service_healthy

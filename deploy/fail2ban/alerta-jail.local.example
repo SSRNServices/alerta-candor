@@ -1,0 +1,12 @@
+# Fail2Ban jail example for Alerta authentication protection
+# Install on host at: /etc/fail2ban/jail.d/alerta.local
+
+[alerta-auth]
+enabled  = true
+port     = http,https
+filter   = alerta-auth
+# Matches access_log from deploy/nginx-host.conf.example (or use /var/log/nginx/access.log)
+logpath  = /var/log/nginx/alerta.access.log
+maxretry = 10
+findtime = 600
+bantime  = 3600

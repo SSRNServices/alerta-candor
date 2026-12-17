@@ -51,6 +51,9 @@ RUN chown -R alerta:alerta /app
 USER alerta
 
 EXPOSE 8080
-ENV FLASK_SKIP_DOTENV=1
+ENV FLASK_SKIP_DOTENV=1 \
+    GUNICORN_WORKERS=4 \
+    GUNICORN_THREADS=2 \
+    GUNICORN_TIMEOUT=60
 ENTRYPOINT ["/app/docker-entrypoint.sh"]
-CMD ["alertad", "run", "--host", "0.0.0.0", "--port", "8080"]
+CMD ["gunicorn"]
