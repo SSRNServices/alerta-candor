@@ -28,6 +28,19 @@ RECOVERY_RE = re.compile(r'(?:RESTORE|CLEAR|LINKUP|\bUP\b|_UP\b|-UP\b)')
 PON_IF_RE = re.compile(r'\b((?:G?E?PON)\s*[-_]?\s*\d+(?:/\d+)*)\b', re.IGNORECASE)
 
 
+class GuardedUdpTransport(udp.UdpTransport):
+    """Drop empty or non-ASN.1-SEQUENCE UDP datagrams before pysnmp BER decoding."""
+
+    def datagram_received(self, datagram: bytes, transport_address: Any) -> None:
+        if not datagram or datagram[0] != 0x30:
+            host = transport_address[0] if isinstance(transport_address, tuple) and len(transport_address) >= 1 else 'unknown'
+            port = transport_address[1] if isinstance(transport_address, tuple) and len(transport_address) >= 2 else '?'
+            size = len(datagram) if datagram else 0
+            LOG.warning('Ignoring non-SNMP packet from %s:%s (%d bytes)', host, port, size)
+            return
+        super().datagram_received(datagram, transport_address)
+
+
 def load_config() -> Dict[str, Any]:
     return {
         'alerta_api_url': os.environ.get('ALERTA_API_URL', 'http://alerta-api:8080/api').strip().rstrip('/'),
@@ -174,6 +187,16 @@ async def run_receiver(cfg: Dict[str, Any]) -> None:
     stop_event = asyncio.Event()
     loop = asyncio.get_running_loop()
 
+    def loop_exception_handler(_loop: asyncio.AbstractEventLoop, context: Dict[str, Any]) -> None:
+        exc = context.get('exception')
+        msg = context.get('message') or 'Unhandled asyncio error'
+        if exc is not None:
+            LOG.warning('Dropping malformed SNMP packet or async error (%s: %s)', type(exc).__name__, exc)
+        else:
+            LOG.warning('Asyncio loop warning: %s', msg)
+
+    loop.set_exception_handler(loop_exception_handler)
+
     for sig in (signal.SIGTERM, signal.SIGINT):
         try:
             loop.add_signal_handler(sig, stop_event.set)
@@ -186,7 +209,7 @@ async def run_receiver(cfg: Dict[str, Any]) -> None:
     config.add_transport(
         snmp_engine,
         udp.DOMAIN_NAME,
-        udp.UdpTransport().open_server_mode(listen_addr),
+        GuardedUdpTransport().open_server_mode(listen_addr),
     )
     config.add_v1_system(snmp_engine, 'trap-area', cfg['snmp_community'])
 
