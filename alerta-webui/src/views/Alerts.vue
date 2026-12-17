@@ -119,7 +119,7 @@
             {{ $t('DisplayDensity') }}
           </v-list-tile>
           <v-list-tile
-            @click="toCsv(alertsByEnvironment)"
+            @click="toCsv(selected && selected.length ? selected : alertsByEnvironment)"
           >
             {{ $t('DownloadAsCsv') }}
           </v-list-tile>
@@ -160,7 +160,6 @@
 import AlertList from '@/components/AlertList.vue'
 
 import moment from 'moment'
-import { ExportToCsv } from 'export-to-csv'
 import utils from '@/common/utils'
 import i18n from '@/plugins/i18n'
 
@@ -256,6 +255,9 @@ export default {
           ? alert.environment === this.filter.environment
           : true
       )
+    },
+    selected() {
+      return this.$store.state.alerts.selected
     },
     refreshInterval() {
       return (
@@ -424,28 +426,32 @@ export default {
       this.densityDialog = false
     },
     toCsv(data) {
-      const options = {
-        fieldSeparator: ',',
-        filename: `Alerts_${this.filter.environment || 'ALL'}`,
-        quoteStrings: '"',
-        decimalSeparator: 'locale',
-        showLabels: true,
-        useTextFile: false,
-        useBom: true,
-        useKeysAsHeaders: true,
-      }
-      let attrs = {}
-      data.map(d => Object.keys(d.attributes).forEach((attr) => attrs['attributes.'+attr] = d.attributes[attr]))
-
-      const csvExporter = new ExportToCsv(options)
-      csvExporter.generateCsv(data.map(({ correlate, service, tags, attributes, rawData, history, ...item }) => ({
-        correlate: correlate.join(','),
-        service: service.join(','),
-        tags: tags.join(','),
-        ...attrs,
-        ...item,
-        rawData: rawData ? rawData.toString() : ''
-      })))
+      if (!data || !data.length) return
+      const rows = data.map(({ correlate, service, tags, attributes, rawData, history, ...item }) => {
+        const flat = { ...item }
+        if (Array.isArray(service)) flat.service = service.join('; ')
+        if (Array.isArray(tags)) flat.tags = tags.join('; ')
+        if (attributes && typeof attributes === 'object') {
+          Object.keys(attributes).forEach(attr => {
+            flat[`attributes.${attr}`] = attributes[attr]
+          })
+        }
+        return flat
+      })
+      const headers = Array.from(new Set(rows.reduce((acc, r) => acc.concat(Object.keys(r)), [])))
+      const escape = v => `"${String(v === null || v === undefined ? '' : v).replace(/"/g, '""')}"`
+      const csv = [
+        headers.map(escape).join(','),
+        ...rows.map(r => headers.map(h => escape(r[h])).join(','))
+      ].join('\r\n')
+      const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+      const link = document.createElement('a')
+      link.href = URL.createObjectURL(blob)
+      link.download = `Alerts_${this.filter.environment || 'ALL'}.csv`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      URL.revokeObjectURL(link.href)
     }
   }
 }
