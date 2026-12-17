@@ -93,6 +93,23 @@ services:
     networks:
       - alerta-dev-net
 
+  snmp-trap:
+    build: ./snmp-trap
+    container_name: alerta-snmp-trap
+    ports:
+      - "${SNMP_TRAP_PORT:-162}:162/udp"
+    environment:
+      ALERTA_API_URL: http://alerta-api:8080/api
+      ALERTA_API_KEY: ${ALERTA_API_KEY}
+      SNMP_COMMUNITY: ${SNMP_COMMUNITY:-public}
+      SNMP_TRAP_PORT: 162
+    depends_on:
+      alerta-api:
+        condition: service_healthy
+    restart: unless-stopped
+    networks:
+      - alerta-dev-net
+
 volumes:
   pgdata:
   pollerdata:
