@@ -7,6 +7,7 @@ from unittest.mock import MagicMock
 from poller import (
     AlertaClient,
     build_alerta_payload,
+    classify_environment,
     classify_threshold_event,
     extract_csrf_token,
     is_login_page,
@@ -95,12 +96,166 @@ class PollerTests(unittest.TestCase):
             ('critical', 'DeviceStatus'),
         )
         self.assertEqual(
+            classify_threshold_event('OLT-01 Status', 'OLT-DOWN: host unreachable via ping'),
+            ('critical', 'DeviceStatus'),
+        )
+        self.assertEqual(
             classify_threshold_event('Interface - Status [int_status] X - Status - 10GE1/0/2', 'PORT-DOWN'),
             ('major', 'InterfaceStatus'),
         )
         self.assertEqual(
+            classify_threshold_event('Interface - Status [int_status] PLT-01 - Status - EPON0/1/1', 'PLT PON down'),
+            ('major', 'PonStatus'),
+        )
+        self.assertEqual(
+            classify_threshold_event('PLT-PON-02 GPON 0/1/2', 'GPON link down'),
+            ('major', 'PonStatus'),
+        )
+        self.assertEqual(
+            classify_threshold_event('L3 BGP Peer 10.10.10.1 [bgpPeerState]', 'BGP-DOWN: peer unreachable'),
+            ('critical', 'BgpStatus'),
+        )
+        self.assertEqual(
             classify_threshold_event('CPU Utilization [cpu]', 'went above threshold'),
             ('warning', 'ThresholdBreach'),
+        )
+        self.assertEqual(classify_environment('PonStatus'), 'Last Mile')
+        self.assertEqual(classify_environment('BgpStatus'), 'System')
+        self.assertEqual(classify_environment('DeviceStatus'), 'Production')
+        self.assertEqual(classify_environment('InterfaceStatus'), 'Production')
+
+    def test_environment_routing_and_restoral_payloads(self):
+        tz_offset = timedelta(hours=5, minutes=30)
+        html = """
+        <html><body>
+        <table>
+          <tr>
+            <td>PLT-NOIDA-01</td>
+            <td>Interface - Status [int_status] PLT-NOIDA-01 - Status - GPON0/1/3 - Client</td>
+            <td>2026-12-14 15:00:00</td>
+            <td>1</td>
+            <td>2</td>
+            <td>Alarm</td>
+            <td>High/Low</td>
+            <td>PLT PON down: GPON0/1/3 went down</td>
+          </tr>
+          <tr>
+            <td>PLT-NOIDA-01</td>
+            <td>Interface - Status [int_status] PLT-NOIDA-01 - Status - GPON0/1/3 - Client</td>
+            <td>2026-12-14 15:05:00</td>
+            <td>1</td>
+            <td>1</td>
+            <td>Restoral</td>
+            <td>High/Low</td>
+            <td>PLT PON UP: GPON0/1/3 restored</td>
+          </tr>
+          <tr>
+            <td>OLT-CORE-02</td>
+            <td>OLT-DOWN [icmp] OLT-CORE-02</td>
+            <td>2026-12-14 15:01:00</td>
+            <td>1</td>
+            <td>0</td>
+            <td>Alarm</td>
+            <td>High/Low</td>
+            <td>OLT Down: OLT-CORE-02 unreachable</td>
+          </tr>
+          <tr>
+            <td>OLT-CORE-02</td>
+            <td>OLT-DOWN [icmp] OLT-CORE-02</td>
+            <td>2026-12-14 15:06:00</td>
+            <td>1</td>
+            <td>1</td>
+            <td>Restoral</td>
+            <td>High/Low</td>
+            <td>OLT UP: OLT-CORE-02 restored</td>
+          </tr>
+          <tr>
+            <td>BGP-RTR-01</td>
+            <td>L3 BGP [bgpPeerState] 10.20.30.40</td>
+            <td>2026-12-14 15:02:00</td>
+            <td>6</td>
+            <td>1</td>
+            <td>Alarm</td>
+            <td>High/Low</td>
+            <td>BGP DOWN: L3 BGP session 10.20.30.40 Idle</td>
+          </tr>
+          <tr>
+            <td>BGP-RTR-01</td>
+            <td>L3 BGP [bgpPeerState] 10.20.30.40</td>
+            <td>2026-12-14 15:07:00</td>
+            <td>6</td>
+            <td>6</td>
+            <td>Restoral</td>
+            <td>High/Low</td>
+            <td>BGP UP: L3 BGP session 10.20.30.40 Established</td>
+          </tr>
+          <tr>
+            <td>AGG-SW-01</td>
+            <td>Interface - Status [int_status] AGG-SW-01 - Status - 10GE1/0/5 - Uplink</td>
+            <td>2026-12-14 15:03:00</td>
+            <td>1</td>
+            <td>2</td>
+            <td>Alarm</td>
+            <td>High/Low</td>
+            <td>PORT-DOWN: 10GE1/0/5 down</td>
+          </tr>
+          <tr>
+            <td>AGG-SW-01</td>
+            <td>Interface - Status [int_status] AGG-SW-01 - Status - 10GE1/0/5 - Uplink</td>
+            <td>2026-12-14 15:08:00</td>
+            <td>1</td>
+            <td>1</td>
+            <td>Restoral</td>
+            <td>High/Low</td>
+            <td>PORT-UP: 10GE1/0/5 restored</td>
+          </tr>
+        </table>
+        </body></html>
+        """
+        entries = parse_thold_log_html(html, tz_offset)
+        self.assertEqual(len(entries), 8)
+        payloads = [build_alerta_payload(e) for e in entries]
+
+        # 0: PLT PON Alarm -> Last Mile, major, PonStatus
+        self.assertEqual(payloads[0]['environment'], 'Last Mile')
+        self.assertEqual(payloads[0]['event'], 'PonStatus')
+        self.assertEqual(payloads[0]['severity'], 'major')
+        self.assertEqual(payloads[0]['resource'], 'PLT-NOIDA-01:GPON0/1/3')
+
+        # 1: OLT Down Alarm -> Production, critical, DeviceStatus
+        self.assertEqual(payloads[1]['environment'], 'Production')
+        self.assertEqual(payloads[1]['event'], 'DeviceStatus')
+        self.assertEqual(payloads[1]['severity'], 'critical')
+        self.assertEqual(payloads[1]['resource'], 'OLT-CORE-02')
+
+        # 2: L3 BGP Alarm -> System, critical, BgpStatus
+        self.assertEqual(payloads[2]['environment'], 'System')
+        self.assertEqual(payloads[2]['event'], 'BgpStatus')
+        self.assertEqual(payloads[2]['severity'], 'critical')
+        self.assertEqual(payloads[2]['resource'], 'BGP-RTR-01:L3 BGP [bgpPeerState] 10.20.30.40')
+
+        # 3: PORT-DOWN Alarm -> Production, major, InterfaceStatus
+        self.assertEqual(payloads[3]['environment'], 'Production')
+        self.assertEqual(payloads[3]['event'], 'InterfaceStatus')
+        self.assertEqual(payloads[3]['severity'], 'major')
+        self.assertEqual(payloads[3]['resource'], 'AGG-SW-01:10GE1/0/5')
+
+        # 4-7: Restorals match exact same environment + resource + event and severity='normal'
+        self.assertEqual(
+            (payloads[4]['environment'], payloads[4]['resource'], payloads[4]['event'], payloads[4]['severity']),
+            ('Last Mile', payloads[0]['resource'], 'PonStatus', 'normal'),
+        )
+        self.assertEqual(
+            (payloads[5]['environment'], payloads[5]['resource'], payloads[5]['event'], payloads[5]['severity']),
+            ('Production', payloads[1]['resource'], 'DeviceStatus', 'normal'),
+        )
+        self.assertEqual(
+            (payloads[6]['environment'], payloads[6]['resource'], payloads[6]['event'], payloads[6]['severity']),
+            ('System', payloads[2]['resource'], 'BgpStatus', 'normal'),
+        )
+        self.assertEqual(
+            (payloads[7]['environment'], payloads[7]['resource'], payloads[7]['event'], payloads[7]['severity']),
+            ('Production', payloads[3]['resource'], 'InterfaceStatus', 'normal'),
         )
 
     def test_parse_thold_log_chronological_and_ist_to_utc(self):

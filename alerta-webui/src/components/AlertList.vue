@@ -20,8 +20,8 @@
         slot-scope="props"
       >
         <tr
-          :style="{ 'background-color': severityColor(props.item.severity), color: rowTextColor(props.item.severity) }"
-          class="hover-lighten"
+          :style="{ 'background-color': rowColor(props.item), color: rowTextColor(props.item) }"
+          :class="['hover-lighten', rowClass(props.item)]"
           @click="selectItem(props.item)"
         >
           <td
@@ -32,11 +32,11 @@
             <v-checkbox
               v-model="props.selected"
               hide-details
-              :dark="isDarkRowBg(props.item.severity)"
-              :color="isDarkRowBg(props.item.severity) ? 'white' : 'primary'"
+              :dark="isDarkRowBg(props.item)"
+              :color="isDarkRowBg(props.item) ? 'white' : 'grey darken-4'"
               :class="[
                 'select-box',
-                isDarkRowBg(props.item.severity) ? 'select-box--dark-bg' : 'select-box--light-bg'
+                isDarkRowBg(props.item) ? 'select-box--dark-bg' : 'select-box--light-bg'
               ]"
               :ripple="false"
               @click.stop
@@ -45,8 +45,8 @@
           <td
             v-for="col in $config.columns"
             :key="col"
-            :class="['text-no-wrap', textColor(props.item.severity)]"
-            :style="[fontStyle, { color: rowTextColor(props.item.severity) }]"
+            :class="['text-no-wrap', textColor(props.item)]"
+            :style="[fontStyle, { color: rowTextColor(props.item) }]"
           >
             <span
               v-if="col == 'id'"
@@ -290,12 +290,12 @@
             </span>
           </td>
           <td
-            :class="['text-no-wrap', textColor(props.item.severity)]"
-            :style="{ color: rowTextColor(props.item.severity) }"
+            :class="['text-no-wrap', textColor(props.item)]"
+            :style="{ color: rowTextColor(props.item) }"
           >
             <div
               class="action-buttons"
-              :style="{ 'background-color': severityColor(props.item.severity) }"
+              :style="{ 'background-color': rowColor(props.item) }"
             >
               ...&nbsp;
               <v-btn
@@ -644,8 +644,8 @@ export default {
     textWidth() {
       return this.$store.getters.getPreference('textWidth')
     },
-    textColor(severity) {
-      if (this.isDarkRowBg(severity)) {
+    textColor(item) {
+      if (this.isDarkRowBg(item)) {
         return 'white--text'
       }
       const cfgText = this.$store.getters.getConfig('colors').text
@@ -654,18 +654,52 @@ export default {
       }
       return ''
     },
-    rowTextColor(severity) {
-      if (this.isDarkRowBg(severity)) {
+    rowTextColor(item) {
+      if (this.isDarkRowBg(item)) {
         return '#FFFFFF'
       }
       return this.$store.getters.getConfig('colors').text || '#1A1A1A'
     },
     severityColor(severity) {
-      return this.$store.getters.getConfig('colors').severity[severity] || '#FFFFFF'
+      const colors = this.$store.getters.getConfig('colors') || {}
+      return (colors.severity && colors.severity[severity]) || '#FFFFFF'
     },
-    isDarkRowBg(severity) {
-      const bg = (this.severityColor(severity) || '').toLowerCase()
-      return bg === 'black' || bg === '#000000' || bg === '#ff0000'
+    isLastMileRow(item) {
+      if (!item || typeof item !== 'object') return false
+      return item.environment === 'Last Mile' || item.event === 'PonStatus'
+    },
+    rowColor(item) {
+      if (!item || typeof item === 'string') {
+        return this.severityColor(item)
+      }
+      const sev = (item.severity || '').toLowerCase()
+      const status = (item.status || '').toLowerCase()
+      if (status === 'closed' || ['normal', 'ok', 'cleared', 'informational'].includes(sev)) {
+        return '#E8F5E9'
+      }
+      if (this.isLastMileRow(item) && sev === 'major') {
+        return '#FFFFFF'
+      }
+      if (sev === 'critical') {
+        return this.severityColor('critical') || '#F78122'
+      }
+      if (sev === 'major') {
+        return this.severityColor('major') || '#FAD2B4'
+      }
+      return this.severityColor(item.severity)
+    },
+    rowClass(item) {
+      if (!item || typeof item !== 'object') return ''
+      const sev = (item.severity || '').toLowerCase()
+      const status = (item.status || '').toLowerCase()
+      if (this.isLastMileRow(item) && sev === 'major' && status !== 'closed') {
+        return 'row-last-mile'
+      }
+      return ''
+    },
+    isDarkRowBg(item) {
+      const bg = (this.rowColor(item) || '').toLowerCase()
+      return bg === 'black' || bg === '#000000' || bg === '#ff0000' || bg === '#e65100'
     },
     selectItem(item) {
       if (!this.selected.length) {
@@ -812,6 +846,10 @@ export default {
   border-top: 1px solid #EEEEEE;
 }
 
+.alert-table .v-table tbody tr.row-last-mile td {
+  border-bottom: 1px solid #E5E7EB !important;
+}
+
 .fixed-table {
   display: table;
   table-layout: fixed;
@@ -838,7 +876,7 @@ div.select-box {
 }
 
 .select-box--light-bg .v-input--selection-controls__input .v-icon {
-  color: rgba(26, 26, 26, 0.78) !important;
+  color: rgba(26, 26, 26, 0.85) !important;
 }
 
 .label {

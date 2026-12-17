@@ -494,6 +494,21 @@ def get_environments():
     paging = Page.from_params(request.args, items=total)
     environments = Alert.get_environments(query, paging.page, paging.page_size)
 
+    allowed_envs = current_app.config.get('ALLOWED_ENVIRONMENTS') or []
+    if allowed_envs and paging.page == 1 and paging.page_size >= len(allowed_envs):
+        existing = {e['environment'] for e in environments}
+        for env in allowed_envs:
+            if env not in existing:
+                environments.append({
+                    'environment': env,
+                    'severityCounts': {},
+                    'statusCounts': {},
+                    'count': 0
+                })
+        order = {env: idx for idx, env in enumerate(allowed_envs)}
+        environments.sort(key=lambda e: (order.get(e['environment'], len(order)), e['environment']))
+        total = max(total, len(environments))
+
     if environments:
         return jsonify(
             status='ok',

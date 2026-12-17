@@ -180,10 +180,27 @@ def parse_thold_log_html(html: str, tz_offset: timedelta) -> List[Dict[str, Any]
     return entries
 
 
+PLT_PON_KEYWORDS = (
+    'plt pon',
+    'plt-pon',
+    'pon down',
+    'pon-down',
+    'pon up',
+    'pon-up',
+    'epon',
+)
+BGP_OUTAGE_KEYWORDS = (
+    'l3 bgp',
+    'bgppeerstate',
+    'bgp-down',
+    'bgp down',
+    'bgp',
+)
 DEVICE_OUTAGE_KEYWORDS = (
+    'olt down',
+    'olt-down',
     'device-down',
     'host-down',
-    'olt down',
     'device status',
     'unreachable',
     'ping',
@@ -198,16 +215,34 @@ INTERFACE_OUTAGE_KEYWORDS = (
     'xgigabitethernet',
     'ethernet',
 )
+EVENT_ENVIRONMENT_MAP = {
+    'PonStatus': 'Last Mile',
+    'BgpStatus': 'System',
+    'DeviceStatus': 'Production',
+    'InterfaceStatus': 'Production',
+    'ThresholdBreach': 'Production',
+}
 
 
-def classify_threshold_event(threshold: str, desc: str = '') -> Tuple[str, str]:
-    """Return (alarm_severity, event_name) based on Cacti threshold and description."""
-    haystack = f'{threshold or ""} {desc or ""}'.lower()
+def classify_threshold_event(threshold: str, desc: str = '', host: str = '') -> Tuple[str, str]:
+    """Return (alarm_severity, event_name) based on Cacti threshold, description, and host."""
+    haystack = f'{host or ""} {threshold or ""} {desc or ""}'.lower()
+    if any(kw in haystack for kw in PLT_PON_KEYWORDS) or (
+        'plt' in haystack and ('gpon' in haystack or 'pon' in haystack)
+    ):
+        return 'major', 'PonStatus'
+    if any(kw in haystack for kw in BGP_OUTAGE_KEYWORDS):
+        return 'critical', 'BgpStatus'
     if any(kw in haystack for kw in DEVICE_OUTAGE_KEYWORDS):
         return 'critical', 'DeviceStatus'
     if any(kw in haystack for kw in INTERFACE_OUTAGE_KEYWORDS):
         return 'major', 'InterfaceStatus'
     return 'warning', 'ThresholdBreach'
+
+
+def classify_environment(event_name: str) -> str:
+    """Return the Alerta target environment for a classified Cacti event."""
+    return EVENT_ENVIRONMENT_MAP.get(event_name, 'Production')
 
 
 def map_severity(status_text: str, row_class: str = '', alarm_severity: str = 'warning') -> str:
@@ -269,16 +304,16 @@ def extract_host(entry: Dict[str, Any]) -> str:
 def derive_resource_and_event(host: str, threshold: str, desc: str = '') -> Tuple[str, str, str]:
     host_clean = (host or 'unknown-host').strip()
     thresh_clean = (threshold or '').strip()
-    alarm_severity, event_name = classify_threshold_event(thresh_clean, desc)
+    alarm_severity, event_name = classify_threshold_event(thresh_clean, desc, host=host_clean)
 
-    if event_name == 'InterfaceStatus' and ' - Status - ' in thresh_clean:
-        after_status = thresh_clean.split(' - Status - ', 1)[1].strip()
-        iface = re.split(r'\s+-\s+', after_status, maxsplit=1)[0].strip()
-        resource = f'{host_clean}:{iface}' if iface else host_clean
-        return resource, event_name, alarm_severity
-
-    if event_name == 'InterfaceStatus':
-        return f'{host_clean}:{thresh_clean}', event_name, alarm_severity
+    if event_name in ('InterfaceStatus', 'PonStatus', 'BgpStatus'):
+        if ' - Status - ' in thresh_clean:
+            after_status = thresh_clean.split(' - Status - ', 1)[1].strip()
+            iface = re.split(r'\s+-\s+', after_status, maxsplit=1)[0].strip()
+            resource = f'{host_clean}:{iface}' if iface else host_clean
+            return resource, event_name, alarm_severity
+        if thresh_clean:
+            return f'{host_clean}:{thresh_clean}', event_name, alarm_severity
 
     return host_clean, event_name, alarm_severity
 
@@ -301,6 +336,7 @@ def build_alerta_payload(entry: Dict[str, Any]) -> Dict[str, Any]:
     desc = entry.get('desc') or threshold
     raw_status = entry.get('status') or 'Alarm'
     resource, event_name, alarm_severity = derive_resource_and_event(host, threshold, desc)
+    environment = classify_environment(event_name)
     severity = map_severity(raw_status, entry.get('row_class', ''), alarm_severity=alarm_severity)
 
     curr_val = entry.get('curr_val') or ''
@@ -310,7 +346,7 @@ def build_alerta_payload(entry: Dict[str, Any]) -> Dict[str, Any]:
     return {
         'resource': resource,
         'event': event_name,
-        'environment': 'Production',
+        'environment': environment,
         'severity': severity,
         'service': ['Cacti', 'Thold'],
         'group': entry.get('ev_type') or 'High/Low',

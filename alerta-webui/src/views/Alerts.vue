@@ -77,7 +77,7 @@
       <v-tab
         v-for="env in environments"
         :key="env"
-        :href="'#tab-' + env"
+        :href="'#' + tabId(env)"
         @click="setEnv(env)"
       >
         {{ env }}&nbsp;({{ environmentCounts[env] || 0 }})
@@ -134,7 +134,7 @@
         <v-tab-item
           v-for="env in environments"
           :key="env"
-          :value="'tab-' + env"
+          :value="tabId(env)"
           :transition="false"
           :reverse-transition="false"
         >
@@ -200,7 +200,7 @@ export default {
       return this.$config.audio.new || this.$store.getters.getPreference('audioURL')
     },
     defaultTab() {
-      return this.filter.environment ? `tab-${this.filter.environment}` : 'tab-ALL'
+      return this.filter.environment ? this.tabId(this.filter.environment) : 'tab-all'
     },
     filter() {
       return this.$store.state.alerts.filter
@@ -233,7 +233,19 @@ export default {
       return this.$store.getters.getPreference('showAllowedEnvs')
     },
     environments() {
-      return ['ALL'].concat(this.$store.getters['alerts/environments'](this.showAllowedEnvs))
+      const preferredOrder = ['Last Mile', 'Production', 'System']
+      const allowed = this.$store.getters.getConfig('environments') || []
+      const fromStore = this.$store.getters['alerts/environments'](true)
+      const merged = [...new Set([...preferredOrder, ...allowed, ...fromStore])]
+      const ordered = merged.sort((a, b) => {
+        const ia = preferredOrder.indexOf(a)
+        const ib = preferredOrder.indexOf(b)
+        if (ia !== -1 && ib !== -1) return ia - ib
+        if (ia !== -1) return -1
+        if (ib !== -1) return 1
+        return a.localeCompare(b, undefined, { sensitivity: 'base' })
+      })
+      return ['ALL'].concat(ordered)
     },
     environmentCounts() {
       return this.$store.getters['alerts/counts']
@@ -382,6 +394,9 @@ export default {
     },
     playSound() {
       !this.isMute && this.$refs.audio.play()
+    },
+    tabId(env) {
+      return 'tab-' + String(env || 'all').toLowerCase().replace(/[^a-z0-9]+/g, '-')
     },
     setEnv(env) {
       this.$store.dispatch('alerts/setFilter', {
