@@ -31,6 +31,36 @@ if TYPE_CHECKING:
     from alerta.models.alert import Alert  # noqa
 
 
+def get_dashboard_url(
+    plugin_config: Optional[Dict[str, Any]] = None,
+    flask_app: Optional[Flask] = None,
+) -> str:
+    """Resolve the public Alerta dashboard base URL without trailing slash."""
+    if isinstance(plugin_config, dict):
+        override = (
+            plugin_config.get('dashboard_url')
+            or plugin_config.get('dashboardUrl')
+            or ''
+        ).strip().rstrip('/')
+        if override:
+            return override
+
+    env_url = (os.environ.get('DASHBOARD_URL') or '').strip().rstrip('/')
+    if env_url:
+        return env_url
+
+    cfg_url = ''
+    try:
+        cfg_url = (current_app.config.get('DASHBOARD_URL') or '').strip().rstrip('/')
+    except RuntimeError:
+        if flask_app is not None:
+            cfg_url = (flask_app.config.get('DASHBOARD_URL') or '').strip().rstrip('/')
+    if cfg_url:
+        return cfg_url
+
+    return 'http://localhost:8085'
+
+
 def _accepts_config(method) -> bool:
     try:
         sig = inspect.signature(method)
@@ -194,17 +224,22 @@ class DynamicSlackPluginWrapper(PluginBase):
         if not self._alert_matches_filters(alert, cfg):
             return None
 
+        dashboard_url = get_dashboard_url(plugin_config=cfg)
         current_app.config['SLACK_WEBHOOK_URL'] = webhook_url
         current_app.config['SLACK_CHANNEL'] = channel
+        current_app.config['DASHBOARD_URL'] = dashboard_url
+        app.config['DASHBOARD_URL'] = dashboard_url
 
         merged_config = dict(kwargs.get('config') or {})
         merged_config['SLACK_WEBHOOK_URL'] = webhook_url
         merged_config['SLACK_CHANNEL'] = channel
+        merged_config['DASHBOARD_URL'] = dashboard_url
 
         return {
             'overrides': {
                 'SLACK_WEBHOOK_URL': webhook_url,
                 'SLACK_CHANNEL': channel,
+                'DASHBOARD_URL': dashboard_url,
             },
             'kwargs': {**kwargs, 'config': merged_config},
         }
@@ -337,14 +372,8 @@ class DynamicTelegramPlugin(PluginBase):
 
         return host, interface, raw_resource or 'N/A'
 
-    def _resolve_dashboard_url(self) -> str:
-        cfg_url = ''
-        try:
-            cfg_url = current_app.config.get('DASHBOARD_URL') or ''
-        except RuntimeError:
-            if self._flask_app is not None:
-                cfg_url = self._flask_app.config.get('DASHBOARD_URL') or ''
-        return (os.environ.get('DASHBOARD_URL') or cfg_url or 'http://localhost:8085').strip().rstrip('/')
+    def _resolve_dashboard_url(self, plugin_config: Optional[Dict[str, Any]] = None) -> str:
+        return get_dashboard_url(plugin_config=plugin_config, flask_app=self._flask_app)
 
     def _build_html_message(
         self,
@@ -352,6 +381,7 @@ class DynamicTelegramPlugin(PluginBase):
         status: Optional[str] = None,
         text: Optional[str] = None,
         template: Optional[str] = None,
+        dashboard_url: Optional[str] = None,
     ) -> str:
         from alerta.models.plugin_config import DEFAULT_TELEGRAM_TEMPLATE
 
@@ -364,7 +394,8 @@ class DynamicTelegramPlugin(PluginBase):
         environment = (getattr(alert, 'environment', None) or '').strip() or 'Production'
         value = (getattr(alert, 'value', None) or '').strip() or 'N/A'
         alert_id = getattr(alert, 'id', '') or ''
-        alert_url = f'{self._resolve_dashboard_url()}/#/alert/{alert_id}'
+        base_url = (dashboard_url or '').strip().rstrip('/') or self._resolve_dashboard_url()
+        alert_url = f'{base_url}/#/alert/{alert_id}'
 
         is_restored = effective_status == 'closed' or effective_severity in ('normal', 'ok', 'cleared')
         if is_restored:
@@ -439,6 +470,7 @@ class DynamicTelegramPlugin(PluginBase):
             status=status,
             text=text,
             template=cfg.get('message_template'),
+            dashboard_url=self._resolve_dashboard_url(cfg),
         )
         url = f'{TELEGRAM_API_BASE}/bot{bot_token}/sendMessage'
         payload = {

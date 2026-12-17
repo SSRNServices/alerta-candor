@@ -6,6 +6,7 @@ from flask import current_app, g, jsonify, request
 from alerta.models.alert import Alert
 from alerta.models.blackout import Blackout
 from alerta.utils.audit import write_audit_trail
+from alerta.utils.plugin import get_dashboard_url
 
 from . import WebhookBase
 
@@ -21,7 +22,7 @@ def send_message_reply(alert: Alert, action: str, user: str, data: JSON) -> None
 
     try:
         bot_id = os.environ.get('TELEGRAM_TOKEN') or current_app.config.get('TELEGRAM_TOKEN')
-        dashboard_url = os.environ.get('DASHBOARD_URL') or current_app.config.get('DASHBOARD_URL')
+        dashboard_url = get_dashboard_url()
         chat_id = os.environ.get('TELEGRAM_CHAT_ID') or current_app.config.get('TELEGRAM_CHAT_ID')
         bot = telepot.Bot(bot_id)
 

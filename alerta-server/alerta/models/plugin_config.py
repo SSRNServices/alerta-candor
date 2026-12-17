@@ -153,6 +153,21 @@ def validate_slack_webhook_url(webhook_url: Any) -> str:
     return value
 
 
+def validate_dashboard_url(dashboard_url: Any) -> str:
+    """Validate an optional per-plugin public Dashboard URL override."""
+    if dashboard_url is None:
+        return ''
+    if not isinstance(dashboard_url, str):
+        raise ValueError('Dashboard URL must be a string.')
+    value = dashboard_url.strip().rstrip('/')
+    if not value:
+        return ''
+    lowered = value.lower()
+    if not lowered.startswith(('http://', 'https://')) or any(ch.isspace() for ch in value):
+        raise ValueError("Invalid Dashboard URL: must start with 'http://' or 'https://' without spaces.")
+    return value
+
+
 def validate_severities(severities: Any) -> List[str]:
     """Validate and normalize a list of alert severities."""
     if not isinstance(severities, list):
@@ -209,10 +224,12 @@ def serialize_plugin_row(row: Any, reveal: bool = False) -> Dict[str, Any]:
     if row.name == 'slack':
         webhook_url = (raw_config.get('webhook_url') or '').strip()
         channel = (raw_config.get('channel') or '#alerts').strip()
+        dashboard_url = (raw_config.get('dashboard_url') or '').strip().rstrip('/')
         config_payload: Dict[str, Any] = {
             'channel': channel,
             'webhookUrlMasked': mask_webhook_url(webhook_url),
             'hasWebhookUrl': bool(webhook_url),
+            'dashboard_url': dashboard_url,
             'severities': list(severities),
             'environments': list(environments),
         }
@@ -222,10 +239,12 @@ def serialize_plugin_row(row: Any, reveal: bool = False) -> Dict[str, Any]:
         bot_token = (raw_config.get('bot_token') or '').strip()
         chat_id = (raw_config.get('chat_id') or '').strip()
         message_template = (raw_config.get('message_template') or '').strip()
+        dashboard_url = (raw_config.get('dashboard_url') or '').strip().rstrip('/')
         config_payload = {
             'chat_id': chat_id,
             'botTokenMasked': mask_bot_token(bot_token),
             'hasBotToken': bool(bot_token),
+            'dashboard_url': dashboard_url,
             'severities': list(severities),
             'environments': list(environments),
             'message_template': message_template,

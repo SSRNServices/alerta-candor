@@ -12,6 +12,7 @@ from alerta.models.enums import Scope
 from alerta.models.plugin_config import (
     plugin_config_cache,
     serialize_plugin_row,
+    validate_dashboard_url,
     validate_environments,
     validate_severities,
     validate_slack_channel,
@@ -21,7 +22,12 @@ from alerta.models.plugin_config import (
     validate_telegram_message_template,
 )
 from alerta.utils.audit import admin_audit_trail
-from alerta.utils.plugin import TELEGRAM_API_BASE, DynamicTelegramPlugin, extract_telegram_error
+from alerta.utils.plugin import (
+    TELEGRAM_API_BASE,
+    DynamicTelegramPlugin,
+    extract_telegram_error,
+    get_dashboard_url,
+)
 from alerta.utils.response import jsonp
 
 from . import api
@@ -118,6 +124,15 @@ def update_plugin(plugin_name):
                 merged_cfg['severities'] = validate_severities(incoming_cfg['severities'])
             if 'environments' in incoming_cfg:
                 merged_cfg['environments'] = validate_environments(incoming_cfg['environments'])
+            if plugin_name in ('slack', 'telegram') and (
+                'dashboard_url' in incoming_cfg or 'dashboardUrl' in incoming_cfg
+            ):
+                raw_dash = (
+                    incoming_cfg.get('dashboard_url')
+                    if 'dashboard_url' in incoming_cfg
+                    else incoming_cfg.get('dashboardUrl')
+                )
+                merged_cfg['dashboard_url'] = validate_dashboard_url(raw_dash)
         except ValueError as e:
             raise ApiError(str(e), 400)
         new_config = merged_cfg
@@ -185,16 +200,34 @@ def test_slack_plugin():
             validate_severities(req_cfg['severities'])
         if 'environments' in req_cfg:
             validate_environments(req_cfg['environments'])
+
+        if 'dashboard_url' in req_cfg or 'dashboardUrl' in req_cfg:
+            raw_dash = (
+                req_cfg.get('dashboard_url')
+                if 'dashboard_url' in req_cfg
+                else req_cfg.get('dashboardUrl')
+            )
+            dash_override = validate_dashboard_url(raw_dash)
+        else:
+            dash_override = (saved_cfg.get('dashboard_url') or '').strip()
+        dashboard_url = get_dashboard_url(plugin_config={'dashboard_url': dash_override})
     except ValueError as e:
         raise ApiError(str(e), 400)
 
     if not webhook_url:
         raise ApiError('Slack Incoming Webhook URL is not configured.', 400)
 
+    sample_alert_url = f'{dashboard_url}/#/alert/sample-alert-preview'
     payload = {
         'channel': channel,
         'username': 'Alerta Monitor',
         'text': 'Alerta test notification — Slack plugin configuration verified.',
+        'attachments': [
+            {
+                'color': '#16A34A',
+                'footer': f'<{sample_alert_url}|Open in Alerta>',
+            }
+        ],
     }
 
     try:
@@ -212,6 +245,7 @@ def test_slack_plugin():
             status='ok',
             message=f'Test notification sent to Slack ({channel}).',
             channel=channel,
+            dashboardUrl=dashboard_url,
             plugin=serialize_plugin_row(updated, reveal=_should_reveal()) if updated else None,
         )
 
@@ -262,6 +296,17 @@ def test_telegram_plugin():
             validate_severities(req_cfg['severities'])
         if 'environments' in req_cfg:
             validate_environments(req_cfg['environments'])
+
+        if 'dashboard_url' in req_cfg or 'dashboardUrl' in req_cfg:
+            raw_dash = (
+                req_cfg.get('dashboard_url')
+                if 'dashboard_url' in req_cfg
+                else req_cfg.get('dashboardUrl')
+            )
+            dash_override = validate_dashboard_url(raw_dash)
+        else:
+            dash_override = (saved_cfg.get('dashboard_url') or '').strip()
+        dashboard_url = get_dashboard_url(plugin_config={'dashboard_url': dash_override})
     except ValueError as e:
         raise ApiError(str(e), 400)
 
@@ -284,7 +329,11 @@ def test_telegram_plugin():
         environment='Production',
         value='Down',
     )
-    preview_html = dispatcher._build_html_message(sample_alert, template=message_template)
+    preview_html = dispatcher._build_html_message(
+        sample_alert,
+        template=message_template,
+        dashboard_url=dashboard_url,
+    )
 
     url = f'{TELEGRAM_API_BASE}/bot{bot_token}/sendMessage'
     payload = {
@@ -317,6 +366,7 @@ def test_telegram_plugin():
             status='ok',
             message=f'Test notification sent to Telegram ({chat_id}).',
             chatId=chat_id,
+            dashboardUrl=dashboard_url,
             plugin=serialize_plugin_row(updated, reveal=_should_reveal()) if updated else None,
         )
 
