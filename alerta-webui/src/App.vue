@@ -13,26 +13,24 @@
         app
       >
         <v-toolbar
-          :color="isDark ? '#616161' : '#eeeeee'"
+          dark
           flat
+          class="candor-toolbar"
         >
           <v-toolbar-side-icon @click.stop="drawer = !drawer" />
 
           <router-link
             to="/"
-            class="toolbar-title"
+            class="toolbar-title candor-brand-link"
           >
-            <img
-              v-if="$config.site_logo_url"
-              :src="$config.site_logo_url"
-              height="48"
-            >
-            <v-toolbar-title
-              v-else
-              class="logo"
-            >
-              alerta
-            </v-toolbar-title>
+            <span class="candor-logo-badge mr-2">
+              <img
+                src="/Logo.png"
+                alt="Candor Solution Logo"
+                class="candor-drawer-logo"
+              >
+            </span>
+            <span class="candor-brand-title">Candor Alerta</span>
           </router-link>
         </v-toolbar>
 
@@ -101,9 +99,9 @@
 
       <v-toolbar
         v-if="$route.name !== 'alerts' || selected.length == 0"
-        :color="isDark ? '#616161' : '#eeeeee'"
+        dark
         flat
-        class="mb-1"
+        :class="['candor-toolbar', { 'mb-1': $route.name !== 'login' }]"
       >
         <v-toolbar-side-icon
           @click.stop="drawer = !drawer"
@@ -111,19 +109,17 @@
 
         <router-link
           to="/"
-          class="toolbar-title"
+          class="toolbar-title candor-brand-link"
         >
-          <img
-            v-if="$config.site_logo_url"
-            :src="$config.site_logo_url"
-            height="48"
-          >
-          <v-toolbar-title
-            v-else
-            class="logo"
-          >
-            alerta
-          </v-toolbar-title>
+          <span class="candor-logo-badge mr-3">
+            <img
+              src="/Logo.png"
+              alt="Candor Solution Logo"
+              class="candor-toolbar-logo"
+            >
+          </span>
+          <span class="candor-brand-title font-weight-bold white--text">Candor Alerta</span>
+          <span class="caption ml-2 hidden-xs-only candor-brand-subtext">NOC Monitoring</span>
         </router-link>
 
         <v-spacer />
@@ -135,9 +131,10 @@
           :label="$t('Search')"
           prepend-inner-icon="search"
           solo
+          light
           clearable
-          height="44"
-          class="pt-2 mr-3 hidden-sm-and-down"
+          height="40"
+          class="pt-2 mr-3 hidden-sm-and-down candor-search"
           @focus="hasFocus = true"
           @blur="hasFocus = false"
           @change="submitSearch"
@@ -151,6 +148,7 @@
             >
               <template #activator="{ on, attrs }">
                 <v-icon
+                  color="white"
                   v-bind="attrs"
                   v-on="on"
                   @click="saveSearch"
@@ -268,7 +266,7 @@
             v-show="!isLoggedIn && isSignupEnabled"
             round
             outline
-            color="primary"
+            color="white"
             to="/signup"
           >
             {{ $t('SignUp') }}
@@ -276,7 +274,8 @@
           <v-btn
             v-show="!isLoggedIn"
             round
-            color="primary"
+            color="#0284C7"
+            dark
             to="/login"
           >
             {{ $t('LogIn') }}
@@ -286,7 +285,8 @@
 
       <v-toolbar
         v-if="$route.name === 'alerts' && selected.length > 0"
-        :color="isDark ? '#8e8e8e' : '#bcbcbc'"
+        color="#1E3A8A"
+        dark
         class="mb-1"
       >
         <v-btn
@@ -524,7 +524,7 @@
             v-show="!isLoggedIn && isSignupEnabled"
             round
             outline
-            color="primary"
+            color="white"
             disabled
           >
             {{ $t('SignUp') }}
@@ -532,7 +532,8 @@
           <v-btn
             v-show="!isLoggedIn"
             round
-            color="primary"
+            color="#0284C7"
+            dark
             disabled
           >
             {{ $t('LogIn') }}
@@ -576,6 +577,27 @@
           {{ $t('LogIn') }}
         </v-btn>
       </span>
+      <v-footer
+        v-if="$route.name !== 'login'"
+        height="auto"
+        dark
+        class="candor-footer"
+      >
+        <v-layout
+          justify-center
+          row
+          wrap
+          class="py-2 px-3"
+        >
+          <span class="caption candor-footer-text">
+            © 2026 Candor Solution. All rights reserved. | NOC Support:
+            <a
+              href="mailto:noc@candorsolution.com"
+              class="candor-footer-link"
+            >noc@candorsolution.com</a>
+          </span>
+        </v-layout>
+      </v-footer>
     </div>
   </v-app>
 </template>
@@ -937,9 +959,82 @@ export default {
   text-decoration: inherit;
 }
 
-.logo {
-  font-family: "Sonsie One", cursive;
-  font-size: 26px;
+.candor-toolbar {
+  background: linear-gradient(90deg, #0F1E36 0%, #1E3A8A 100%) !important;
+  border-bottom: 1px solid rgba(14, 165, 233, 0.3);
+}
+
+.candor-brand-link {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.candor-logo-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: #FFFFFF;
+  border-radius: 6px;
+  padding: 2px 6px;
+  line-height: 1;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.candor-toolbar-logo {
+  max-height: 34px;
+  max-width: 160px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.candor-drawer-logo {
+  max-height: 30px;
+  max-width: 110px;
+  width: auto;
+  display: block;
+  object-fit: contain;
+}
+
+.candor-brand-title {
+  color: #FFFFFF;
+  font-family: 'Segoe UI', Roboto, sans-serif;
+  font-size: 19px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+}
+
+.candor-brand-subtext {
+  color: #93C5FD;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.candor-footer {
+  background-color: #0F1E36 !important;
+  border-top: 1px solid rgba(14, 165, 233, 0.25);
+}
+
+.candor-footer-text {
+  color: #CBD5E1;
+  text-align: center;
+}
+
+.candor-footer-link {
+  color: #38BDF8;
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.candor-footer-link:hover {
+  text-decoration: underline;
+  color: #7DD3FC;
+}
+
+.candor-search .v-input__slot {
+  border-radius: 6px;
 }
 
 .btn--plain {

@@ -331,7 +331,7 @@ export const en = {
   ResetEmailSent: 'Reset email sent successfully!',
 
   // User Login
-  LoginToContinue: 'Log in to Alerta to continue',
+  LoginToContinue: 'Sign in to Candor Alerta to continue',
   Username: 'Username',
   Password: 'Password',
   CreateAccount: 'Create Account',
@@ -351,7 +351,7 @@ export const en = {
   ResetPassword: 'Reset Password',
 
   // User Signup
-  CreateAlertaAccount: 'Create your Alerta account',
+  CreateAlertaAccount: 'Create your Candor Alerta account',
   SignUpNotAvailable: 'Sorry, sign up is not currently available',
   FullName: 'Full Name',
   Min6Char: 'Min 6 characters',
