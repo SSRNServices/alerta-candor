@@ -678,6 +678,13 @@ export default {
           show: this.$config.provider == 'basic'
         },
         {
+          icon: 'mdi-tag-multiple',
+          text: i18n.t('Tags'),
+          path: '/tags',
+          perms: 'read:alerts',
+          show: true
+        },
+        {
           icon: 'domain',
           text: i18n.t('Customers'),
           path: '/customers',

@@ -135,6 +135,25 @@
             xs12
             class="pb-0"
           >
+            <v-autocomplete
+              v-model="filterTags"
+              :items="currentTags"
+              :menu-props="{ maxHeight: '400' }"
+              :placeholder="$t('AllTags')"
+              :label="$t('Tags')"
+              multiple
+              small-chips
+              outline
+              dense
+              :hint="$t('TagDescription')"
+              persistent-hint
+            />
+          </v-flex>
+
+          <v-flex
+            xs12
+            class="pb-0"
+          >
             <span class="body-2">{{ $t('DateTime') }}</span>
             <v-select
               v-model="filterDateRange"
@@ -354,6 +373,9 @@ export default {
     currentGroups() {
       return this.$store.getters['alerts/groups']
     },
+    currentTags() {
+      return this.$store.getters['tags/tagNames']
+    },
     filterText: {
       get() {
         return this.$store.state.alerts.filter.text
@@ -404,6 +426,16 @@ export default {
         })
       }
     },
+    filterTags: {
+      get() {
+        return this.$store.state.alerts.filter.tags
+      },
+      set(value) {
+        this.$store.dispatch('alerts/setFilter', {
+          tags: value.length > 0 ? value : null
+        })
+      }
+    },
     filterDateRange: {
       get() {
         return this.$store.state.alerts.filter.dateRange[0] > 0
@@ -444,6 +476,7 @@ export default {
     }
     this.getServices()
     this.getGroups()
+    this.getTags()
 
     if (this.filterDateRange[0] === 0) {
       this.period = this.getDateRange(
@@ -462,6 +495,9 @@ export default {
     },
     getGroups() {
       this.$store.dispatch('alerts/getGroups')
+    },
+    getTags() {
+      this.$store.dispatch('tags/getTags').catch(() => {})
     },
     getDateRange(from, to) {
       let t1 = moment.unix(from).utc()

@@ -26,12 +26,20 @@ export default {
       .join(';')
   },
   fromHash(hash: string): object {
-    const h = decodeURI(hash).substring(1)
+    let h = hash ? hash.substring(1) : ''
+    try {
+      h = decodeURIComponent(h)
+    } catch (e) {
+      h = decodeURI(h)
+    }
     return h
       ? h
           .split(';')
-          .map(x => x.split(':'))
-          .reduce((a, [k, v]) => Object.assign(a, {[k]: v}), {})
+          .filter(x => x.includes(':'))
+          .reduce((a, x) => {
+            const idx = x.indexOf(':')
+            return Object.assign(a, {[x.slice(0, idx)]: x.slice(idx + 1)})
+          }, {})
       : {}
   }
 }

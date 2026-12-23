@@ -6,7 +6,7 @@ from alerta.utils.response import absolute_url
 
 api = Blueprint('api', __name__)
 
-from . import alerts, blackouts, config, customers, groups, heartbeats, incidents, keys, oembed, permissions, plugins, users  # noqa isort:skip
+from . import alerts, blackouts, config, customers, groups, heartbeats, incidents, keys, oembed, permissions, plugins, tags, users  # noqa isort:skip
 
 try:
     from . import bulk  # noqa

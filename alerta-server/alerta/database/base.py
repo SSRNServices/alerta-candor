@@ -515,6 +515,29 @@ class Database(Base):
     def record_plugin_delivery(self, name, error=None):
         raise NotImplementedError
 
+    # TAG DEFINITIONS
+
+    def get_tag_definitions(self):
+        raise NotImplementedError
+
+    def get_tag_definition(self, name):
+        raise NotImplementedError
+
+    def create_tag_definition(self, name, description='', color='#64748B'):
+        raise NotImplementedError
+
+    def update_tag_definition(self, old_name, name=None, description=None, color=None):
+        raise NotImplementedError
+
+    def rename_tag_on_alerts(self, old_name, new_name):
+        raise NotImplementedError
+
+    def delete_tag_definition(self, name):
+        raise NotImplementedError
+
+    def remove_tag_from_alerts(self, name):
+        raise NotImplementedError
+
     # HOUSEKEEPING
 
     def get_expired(self, expired_threshold, info_threshold):

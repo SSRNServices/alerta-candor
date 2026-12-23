@@ -67,6 +67,12 @@ export function createRouter(basePath): VueRouter {
         meta: {title: 'Groups', requiresAuth: true}
       },
       {
+        path: '/tags',
+        name: 'tags',
+        component: () => import(/* webpackChunkName: 'user' */ './views/Tags.vue'),
+        meta: {title: 'Tags', requiresAuth: true}
+      },
+      {
         path: '/customers',
         name: 'customers',
         component: () => import(/* webpackChunkName: 'admin' */ './views/Customers.vue'),

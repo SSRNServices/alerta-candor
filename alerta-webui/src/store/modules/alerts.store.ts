@@ -32,9 +32,9 @@ const state = {
     environment: null,
     text: null,
     status: ['open', 'ack'],
-    customer: null,
     service: null,
     group: null,
+    tags: null,
     dateRange: [null, null]
   },
 
@@ -116,6 +116,7 @@ const actions = {
     state.filter.customer && state.filter.customer.map(c => params.append('customer', c))
     state.filter.service && state.filter.service.map(s => params.append('service', s))
     state.filter.group && state.filter.group.map(g => params.append('group', g))
+    state.filter.tags && state.filter.tags.map(t => params.append('tag', t))
 
     // add server-side sorting
     let sortBy = state.pagination.sortBy
@@ -238,6 +239,7 @@ const actions = {
     state.filter.customer && state.filter.customer.map(c => params.append('customer', c))
     state.filter.service && state.filter.service.map(s => params.append('service', s))
     state.filter.group && state.filter.group.map(g => params.append('group', g))
+    state.filter.tags && state.filter.tags.map(t => params.append('tag', t))
 
     // apply any date/time filters
     if (state.filter.dateRange[0] > 0) {

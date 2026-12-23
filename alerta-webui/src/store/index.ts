@@ -7,6 +7,7 @@ import heartbeats from './modules/heartbeats.store'
 import blackouts from './modules/blackouts.store'
 import users from './modules/users.store'
 import groups from './modules/groups.store'
+import tags from './modules/tags.store'
 import perms from './modules/perms.store'
 import customers from './modules/customers.store'
 import keys from './modules/keys.store'
@@ -48,6 +49,7 @@ export function createStore(): Store<any> {
       blackouts,
       users,
       groups,
+      tags,
       perms,
       customers,
       keys,

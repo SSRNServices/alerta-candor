@@ -175,14 +175,25 @@
             </span>
             <span
               v-if="col == 'tags'"
+              class="candor-tags-cell"
             >
-              <span
+              <v-tooltip
                 v-for="tag in props.item.tags"
                 :key="tag"
-              ><span
-                class="label"
-                :style="fontStyle"
-              >{{ tag }}</span>&nbsp;</span>
+                top
+                :open-delay="100"
+                :close-delay="0"
+              >
+                <template #activator="{ on }">
+                  <span
+                    class="candor-tag-pill"
+                    :style="{ backgroundColor: getTagColor(tag) }"
+                    v-on="on"
+                    @click.stop="filterByTag(tag)"
+                  >{{ tag }}</span>
+                </template>
+                <span>{{ getTagTooltip(tag) }}</span>
+              </v-tooltip>
             </span>
             <span
               v-if="props.item.attributes.hasOwnProperty(col)"
@@ -614,6 +625,9 @@ export default {
     },
     username() {
       return this.$store.getters['auth/getUsername']
+    },
+    tagMap() {
+      return this.$store.getters['tags/tagMap'] || {}
     }
   },
   watch: {
@@ -621,10 +635,36 @@ export default {
       this.pagination = Object.assign({}, this.pagination, {rowsPerPage: val})
     }
   },
+  created() {
+    this.$store.dispatch('tags/getTags').catch(() => {})
+  },
   beforeDestroy() {
     this.$store.dispatch('alerts/updateSelected', [])
   },
   methods: {
+    getTagMeta(tag) {
+      if (!tag) return null
+      return this.tagMap[String(tag).toLowerCase()] || null
+    },
+    getTagColor(tag) {
+      const meta = this.getTagMeta(tag)
+      return (meta && meta.color) ? meta.color : '#6B7280'
+    },
+    getTagTooltip(tag) {
+      const meta = this.getTagMeta(tag)
+      if (meta && meta.description) {
+        return meta.description
+      }
+      return `Click to filter by tag: ${tag}`
+    },
+    filterByTag(tag) {
+      const current = this.$store.state.alerts.filter.tags || []
+      if (current.length === 1 && current[0] === tag) {
+        this.$store.dispatch('alerts/setFilter', { tags: null })
+      } else {
+        this.$store.dispatch('alerts/setFilter', { tags: [tag] })
+      }
+    },
     duration(item) {
       return moment.duration(moment().diff(moment(item.receiveTime)))
     },
@@ -877,6 +917,31 @@ div.select-box {
 
 .select-box--light-bg .v-input--selection-controls__input .v-icon {
   color: rgba(26, 26, 26, 0.85) !important;
+}
+
+.candor-tags-cell {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+}
+
+.candor-tag-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  margin: 1px 3px 1px 0;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  color: #FFFFFF;
+  background-color: #6B7280;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: filter 0.12s ease;
+}
+
+.candor-tag-pill:hover {
+  filter: brightness(0.88);
 }
 
 .label {

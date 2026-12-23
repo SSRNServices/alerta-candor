@@ -205,7 +205,7 @@ export default {
       return this.$store.state.alerts.filter
     },
     isActive() {
-      return this.filter.text || this.filter.status || this.filter.customer || this.filter.service || this.filter.group || this.filter.dateRange[0] || this.filter.dateRange[1]
+      return this.filter.text || this.filter.status || this.filter.customer || this.filter.service || this.filter.group || this.filter.tags || this.filter.dateRange[0] || this.filter.dateRange[1]
     },
     indicators() {
       return this.$config.indicators ? this.$config.indicators.queries  : []
@@ -335,6 +335,14 @@ export default {
     },
     showPanel(val) {
       history.pushState(null, null, this.$store.getters['alerts/getHash'])
+    },
+    hash(val) {
+      if (val) {
+        let hashMap = utils.fromHash(val)
+        this.setFilter(hashMap)
+        this.setSort(hashMap)
+        this.setPanel(hashMap)
+      }
     }
   },
   created() {
@@ -370,6 +378,7 @@ export default {
         customer: filter.customer ? filter.customer.split(',') : null,
         service: filter.service ? filter.service.split(',') : null,
         group: filter.group ? filter.group.split(',') : null,
+        tags: filter.tags ? filter.tags.split(',') : null,
         dateRange: filter.dateRange ? filter.dateRange.split(',').map(n => n ? parseInt(n) : null) : [null, null]
       })
     },

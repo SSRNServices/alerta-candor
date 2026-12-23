@@ -63,7 +63,7 @@ class QueryBuilder:
             column, _, _ = valid_params[field.replace('!', '').split('.')[0]]
             value = params.getlist(field)
 
-            if field in ['service', 'tags', 'roles', 'scopes']:
+            if field in ['service', 'tag', 'tags', 'roles', 'scopes']:
                 query.append('AND {0} && %({0})s'.format(column))
                 qvars[column] = value
             elif field.startswith('attributes.'):

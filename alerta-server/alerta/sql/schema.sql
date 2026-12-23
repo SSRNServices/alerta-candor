@@ -254,3 +254,14 @@ ALTER TABLE plugin_configs ADD COLUMN IF NOT EXISTS last_sent_at timestamp witho
 ALTER TABLE plugin_configs ADD COLUMN IF NOT EXISTS last_error text;
 
 
+CREATE TABLE IF NOT EXISTS tag_definitions (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    name TEXT UNIQUE NOT NULL,
+    description TEXT DEFAULT '',
+    color TEXT DEFAULT '#64748B',
+    created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'utc'),
+    updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'utc')
+);
+
+
+

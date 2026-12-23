@@ -103,6 +103,36 @@ class Backend(Database):
                         raise
                     app.logger.warning(e)
             self.seed_plugin_configs(app=app, conn=conn, raise_on_error=raise_on_error)
+            self.ensure_tag_definitions_table(app=app, conn=conn, raise_on_error=raise_on_error)
+        finally:
+            if close_conn:
+                conn.close()
+
+    def ensure_tag_definitions_table(self, app=None, conn=None, raise_on_error=True):
+        app = app or current_app
+        close_conn = False
+        if conn is None:
+            conn = self.connect()
+            close_conn = True
+
+        ddl = """
+            CREATE TABLE IF NOT EXISTS tag_definitions (
+                id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+                name TEXT UNIQUE NOT NULL,
+                description TEXT DEFAULT '',
+                color TEXT DEFAULT '#64748B',
+                created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'utc'),
+                updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'utc')
+            );
+        """
+        try:
+            conn.cursor().execute(ddl)
+            conn.commit()
+        except Exception as e:
+            conn.rollback()
+            if raise_on_error:
+                raise
+            app.logger.warning(e)
         finally:
             if close_conn:
                 conn.close()
@@ -833,6 +863,86 @@ class Backend(Database):
             GROUP BY environment, tag
         """.format(where=query.where)
         return [{'environment': t.environment, 'tag': t.tag, 'count': t.count} for t in self._fetchall(select, query.vars, limit=topn)]
+
+    # TAG DEFINITIONS
+
+    def get_tag_definitions(self):
+        select = """
+            SELECT id, name, description, color, created_at, updated_at
+              FROM tag_definitions
+             ORDER BY LOWER(name) ASC
+        """
+        return self._fetchall(select, {})
+
+    def get_tag_definition(self, name):
+        select = """
+            SELECT id, name, description, color, created_at, updated_at
+              FROM tag_definitions
+             WHERE LOWER(name) = LOWER(%(name)s)
+        """
+        return self._fetchone(select, {'name': name})
+
+    def create_tag_definition(self, name, description='', color='#64748B'):
+        insert = """
+            INSERT INTO tag_definitions (name, description, color, created_at, updated_at)
+            VALUES (%(name)s, %(description)s, %(color)s, NOW() AT TIME ZONE 'utc', NOW() AT TIME ZONE 'utc')
+         RETURNING id, name, description, color, created_at, updated_at
+        """
+        return self._insert(insert, {'name': name, 'description': description, 'color': color})
+
+    def update_tag_definition(self, old_name, name=None, description=None, color=None):
+        set_clauses = ["updated_at = NOW() AT TIME ZONE 'utc'"]
+        params = {'old_name': old_name}
+
+        if name is not None:
+            set_clauses.append('name = %(name)s')
+            params['name'] = name
+        if description is not None:
+            set_clauses.append('description = %(description)s')
+            params['description'] = description
+        if color is not None:
+            set_clauses.append('color = %(color)s')
+            params['color'] = color
+
+        update = f"""
+            UPDATE tag_definitions
+               SET {', '.join(set_clauses)}
+             WHERE LOWER(name) = LOWER(%(old_name)s)
+         RETURNING id, name, description, color, created_at, updated_at
+        """
+        return self._updateone(update, params, returning=True)
+
+    def rename_tag_on_alerts(self, old_name, new_name):
+        update = """
+            UPDATE alerts
+               SET tags = ARRAY(
+                   SELECT DISTINCT
+                          CASE WHEN t = %(old_name)s THEN %(new_name)s ELSE t END
+                     FROM unnest(tags) AS t
+               )
+             WHERE %(old_name)s = ANY(tags)
+         RETURNING id
+        """
+        rows = self._updateall(update, {'old_name': old_name, 'new_name': new_name}, returning=True)
+        return len(rows)
+
+    def delete_tag_definition(self, name):
+        delete = """
+            DELETE FROM tag_definitions
+             WHERE LOWER(name) = LOWER(%(name)s)
+         RETURNING id, name
+        """
+        return self._deleteone(delete, {'name': name}, returning=True)
+
+    def remove_tag_from_alerts(self, name):
+        update = """
+            UPDATE alerts
+               SET tags = array_remove(tags, %(name)s)
+             WHERE %(name)s = ANY(tags)
+         RETURNING id
+        """
+        rows = self._updateall(update, {'name': name}, returning=True)
+        return len(rows)
 
     # BLACKOUTS
 

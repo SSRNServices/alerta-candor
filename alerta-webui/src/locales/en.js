@@ -148,6 +148,8 @@ export const en = {
   ServiceDescription: 'Choose one or more service',
   AllGroups: 'All groups',
   GroupDescription: 'Choose one or more group',
+  AllTags: 'All tags',
+  TagDescription: 'Filter by one or more region/zone tags',
 
   Latest: 'Latest',
   Hour: '1 hour',

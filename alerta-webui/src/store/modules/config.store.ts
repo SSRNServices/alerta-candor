@@ -40,7 +40,21 @@ const state = {
     'font-weight': 500
   },
   audio: {},
-  columns: [],
+  columns: [
+    'severity',
+    'status',
+    'createTime',
+    'timeout',
+    'duplicateCount',
+    'group',
+    'tags',
+    'environment',
+    'service',
+    'resource',
+    'event',
+    'value',
+    'text'
+  ],
   sort_by: ['severity', 'lastReceiveTime'],
   actions: [],
   filter: {
@@ -49,6 +63,7 @@ const state = {
     status: null,
     service: null,
     group: null,
+    tags: null,
     dateRange: [null, null]
   },
 
