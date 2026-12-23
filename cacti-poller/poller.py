@@ -341,7 +341,6 @@ def build_alerta_payload(entry: Dict[str, Any]) -> Dict[str, Any]:
 
     curr_val = entry.get('curr_val') or ''
     alarm_val = entry.get('alarm_val') or ''
-    status_slug = re.sub(r'[^a-z0-9_-]+', '_', raw_status.lower()).strip('_') or 'unknown'
 
     return {
         'resource': resource,
@@ -352,7 +351,7 @@ def build_alerta_payload(entry: Dict[str, Any]) -> Dict[str, Any]:
         'group': entry.get('ev_type') or 'High/Low',
         'value': curr_val or raw_status,
         'text': desc,
-        'tags': ['cacti', 'thold', f'cacti_status:{status_slug}'],
+        'tags': [],
         'origin': origin,
         'type': 'cactiTholdAlert',
         'createTime': entry['utc_time'].strftime('%Y-%m-%dT%H:%M:%S.000Z'),
