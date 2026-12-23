@@ -656,12 +656,12 @@
                       />
                     </td>
                     <td class="text-no-wrap">
-                      <span :class="['label', 'label-' + (props.item.severity || 'indeterminate').toLowerCase()]">
+                      <span :class="['alerta-severity-badge', 'alerta-severity-' + (props.item.severity || 'indeterminate').toLowerCase()]">
                         {{ props.item.severity | capitalize }}
                       </span>
                     </td>
                     <td class="text-no-wrap">
-                      <span class="label label-status">
+                      <span :class="['alerta-status-badge', 'alerta-status-' + (props.item.status || 'open').toLowerCase()]">
                         {{ props.item.status | capitalize }}
                       </span>
                     </td>
@@ -764,7 +764,7 @@
                     <td class="text-no-wrap">
                       <span
                         v-if="props.item.severity"
-                        :class="['label', 'label-' + props.item.severity.toLowerCase()]"
+                        :class="['alerta-severity-badge', 'alerta-severity-' + props.item.severity.toLowerCase()]"
                       >
                         {{ props.item.severity | capitalize }}
                       </span>

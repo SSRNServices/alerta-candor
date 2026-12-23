@@ -72,7 +72,7 @@
               v-if="col == 'severity'"
             >
               <span
-                :class="['label', 'label-' + props.item.severity.toLowerCase()]"
+                :class="['alerta-severity-badge', 'alerta-severity-' + (props.item.severity || 'indeterminate').toLowerCase()]"
               >
                 {{ props.item.severity | capitalize }}
               </span>
@@ -114,7 +114,7 @@
               v-if="col == 'status'"
             >
               <span
-                class="label label-status"
+                :class="['alerta-status-badge', 'alerta-status-' + (props.item.status || 'open').toLowerCase()]"
               >
                 {{ props.item.status | capitalize }}
               </span>
@@ -256,8 +256,7 @@
               v-if="col == 'previousSeverity'"
             >
               <span
-                :class="['label', 'label-' + props.item.previousSeverity.toLowerCase()]"
-                :style="fontStyle"
+                :class="['alerta-severity-badge', 'alerta-severity-' + (props.item.previousSeverity || 'indeterminate').toLowerCase()]"
               >
                 {{ props.item.previousSeverity | capitalize }}
               </span>
@@ -970,82 +969,6 @@ div.select-box {
 
 .candor-tag-pill:hover {
   filter: brightness(0.88);
-}
-
-.label {
-  font-size: 11px;
-  font-weight: 700 !important;
-  letter-spacing: 0.02em;
-  height: 20px;
-  line-height: 20px;
-  color: #FFFFFF !important;
-  text-shadow: none;
-  white-space: nowrap;
-  vertical-align: middle;
-  background-color: #9E9E9E;
-  padding: 0 8px;
-  border-radius: 3px;
-  display: inline-block;
-}
-
-.label-status {
-  background-color: #9E9E9E;
-  color: #FFFFFF !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.02em;
-}
-
-.label-critical {
-  background-color: #D32F2F;
-  color: #FFFFFF !important;
-}
-
-.label-major {
-  background-color: #F59E0B;
-  color: #FFFFFF !important;
-}
-
-.label-minor {
-  background-color: #EAB308;
-  color: #111827 !important;
-}
-
-.label-warning {
-  background-color: #3B82F6;
-  color: #FFFFFF !important;
-}
-
-.label-normal,
-.label-cleared,
-.label-ok,
-.label-informational {
-  background-color: #16A34A;
-  color: #FFFFFF;
-}
-
-.label-indeterminate,
-.label-unknown {
-  background-color: #6B7280;
-  color: #FFFFFF;
-}
-
-.label-security {
-  background-color: #1976D2;
-  color: #FFFFFF;
-}
-
-.label-debug {
-  background-color: #9D006D;
-  color: #FFFFFF;
-}
-
-.label-trace {
-  background-color: #7554BF;
-  color: #FFFFFF;
-}
-
-.label-inverse {
-  background-color: #333333;
 }
 
 .hover-lighten:hover {

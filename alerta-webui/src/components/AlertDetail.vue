@@ -1044,51 +1044,6 @@ export default {
 </script>
 
 <style>
-.label {
-  font-size: 13px;
-  font-weight: bold;
-  line-height: 14px;
-  color: #ffffff;
-  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25);
-  white-space: nowrap;
-  vertical-align: baseline;
-  background-color: #999999;
-}
-
-.label {
-  padding: 1px 4px 2px;
-  -webkit-border-radius: 3px;
-  -moz-border-radius: 3px;
-  border-radius: 3px;
-}
-
-.label-critical {
-  background-color: #b94a48;
-}
-
-.label-major {
-  background-color: #f89406;
-}
-
-.label-minor {
-  background-color: #ffd700;
-}
-
-.label-warning {
-  background-color: #3a87ad;
-}
-
-.label-normal,
-.label-cleared,
-.label-ok,
-.label-informational {
-  background-color: #468847;
-}
-
-.label-inverse {
-  background-color: #333333;
-}
-
 .v-alert__dismissible {
   margin-top: 8px;
 }

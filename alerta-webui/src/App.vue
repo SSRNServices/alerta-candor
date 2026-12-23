@@ -1055,65 +1055,213 @@ table.v-table tbody td,
   opacity: 1;
 }
 
-.label {
-  font-size: 11px;
+/* Single-source-of-truth global badge stylesheet (immune to lazy-chunk CSS load order) */
+#alerta .label,
+.application .label,
+.v-application .label,
+#alerta .alerta-severity-badge,
+.application .alerta-severity-badge,
+.v-application .alerta-severity-badge,
+#alerta .alerta-status-badge,
+.application .alerta-status-badge,
+.v-application .alerta-status-badge {
+  font-family: 'Roboto', sans-serif !important;
+  font-size: 11.5px !important;
   font-weight: 700 !important;
-  letter-spacing: 0.02em;
-  height: 20px;
-  line-height: 20px;
+  letter-spacing: 0.02em !important;
+  border-radius: 3px !important;
+  height: 20px !important;
+  line-height: 20px !important;
+  padding: 0 8px !important;
+  opacity: 1 !important;
   color: #FFFFFF !important;
-  text-shadow: none;
-  white-space: nowrap;
-  vertical-align: middle;
-  background-color: #9E9E9E;
-  padding: 0 8px;
-  border-radius: 3px;
-  display: inline-block;
+  background-color: #9E9E9E !important;
+  text-shadow: none !important;
+  white-space: nowrap !important;
+  vertical-align: middle !important;
+  display: inline-block !important;
+  text-transform: capitalize;
 }
-.label-status {
-  background-color: #9E9E9E;
-  color: #FFFFFF !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.02em;
-}
-.label-critical {
-  background-color: #D32F2F;
-  color: #FFFFFF !important;
-}
-.label-major {
-  background-color: #F59E0B;
+
+/* Severity Colors */
+#alerta .label-critical,
+.application .label-critical,
+.v-application .label-critical,
+#alerta .alerta-severity-critical,
+.application .alerta-severity-critical,
+.v-application .alerta-severity-critical {
+  background-color: #D32F2F !important;
   color: #FFFFFF !important;
 }
-.label-minor {
-  background-color: #EAB308;
+
+#alerta .label-major,
+.application .label-major,
+.v-application .label-major,
+#alerta .alerta-severity-major,
+.application .alerta-severity-major,
+.v-application .alerta-severity-major {
+  background-color: #F59E0B !important;
+  color: #FFFFFF !important;
+}
+
+#alerta .label-warning,
+.application .label-warning,
+.v-application .label-warning,
+#alerta .alerta-severity-warning,
+.application .alerta-severity-warning,
+.v-application .alerta-severity-warning {
+  background-color: #3B82F6 !important;
+  color: #FFFFFF !important;
+}
+
+#alerta .label-minor,
+.application .label-minor,
+.v-application .label-minor,
+#alerta .alerta-severity-minor,
+.application .alerta-severity-minor,
+.v-application .alerta-severity-minor {
+  background-color: #EAB308 !important;
   color: #111827 !important;
 }
-.label-warning {
-  background-color: #3B82F6;
+
+#alerta .label-normal,
+#alerta .label-cleared,
+#alerta .label-ok,
+#alerta .label-informational,
+.application .label-normal,
+.application .label-cleared,
+.application .label-ok,
+.application .label-informational,
+.v-application .label-normal,
+.v-application .label-cleared,
+.v-application .label-ok,
+.v-application .label-informational,
+#alerta .alerta-severity-normal,
+#alerta .alerta-severity-cleared,
+#alerta .alerta-severity-ok,
+#alerta .alerta-severity-informational,
+.application .alerta-severity-normal,
+.application .alerta-severity-cleared,
+.application .alerta-severity-ok,
+.application .alerta-severity-informational,
+.v-application .alerta-severity-normal,
+.v-application .alerta-severity-cleared,
+.v-application .alerta-severity-ok,
+.v-application .alerta-severity-informational {
+  background-color: #16A34A !important;
   color: #FFFFFF !important;
 }
-.label-normal,
-.label-cleared,
-.label-ok,
-.label-informational {
-  background-color: #16A34A;
-  color: #FFFFFF;
+
+#alerta .label-indeterminate,
+#alerta .label-unknown,
+.application .label-indeterminate,
+.application .label-unknown,
+.v-application .label-indeterminate,
+.v-application .label-unknown,
+#alerta .alerta-severity-indeterminate,
+#alerta .alerta-severity-unknown,
+.application .alerta-severity-indeterminate,
+.application .alerta-severity-unknown,
+.v-application .alerta-severity-indeterminate,
+.v-application .alerta-severity-unknown {
+  background-color: #6B7280 !important;
+  color: #FFFFFF !important;
 }
-.label-indeterminate,
-.label-unknown {
-  background-color: #6B7280;
-  color: #FFFFFF;
+
+#alerta .label-security,
+.application .label-security,
+.v-application .label-security,
+#alerta .alerta-severity-security,
+.application .alerta-severity-security,
+.v-application .alerta-severity-security {
+  background-color: #1976D2 !important;
+  color: #FFFFFF !important;
 }
-.label-security {
-  background-color: #1976D2;
-  color: #FFFFFF;
+
+#alerta .label-debug,
+.application .label-debug,
+.v-application .label-debug,
+#alerta .alerta-severity-debug,
+.application .alerta-severity-debug,
+.v-application .alerta-severity-debug {
+  background-color: #9D006D !important;
+  color: #FFFFFF !important;
 }
-.label-debug {
-  background-color: #9D006D;
-  color: #FFFFFF;
+
+#alerta .label-trace,
+.application .label-trace,
+.v-application .label-trace,
+#alerta .alerta-severity-trace,
+.application .alerta-severity-trace,
+.v-application .alerta-severity-trace {
+  background-color: #7554BF !important;
+  color: #FFFFFF !important;
 }
-.label-trace {
-  background-color: #7554BF;
-  color: #FFFFFF;
+
+#alerta .label-inverse,
+.application .label-inverse,
+.v-application .label-inverse {
+  background-color: #333333 !important;
+  color: #FFFFFF !important;
+}
+
+/* Heartbeat statuses */
+#alerta .label-expired,
+.application .label-expired,
+.v-application .label-expired {
+  background-color: #D32F2F !important;
+  color: #FFFFFF !important;
+}
+
+#alerta .label-slow,
+.application .label-slow,
+.v-application .label-slow {
+  background-color: #3B82F6 !important;
+  color: #FFFFFF !important;
+}
+
+/* Alert & Incident Status Colors */
+#alerta .label-status,
+.application .label-status,
+.v-application .label-status,
+#alerta .alerta-status-badge,
+.application .alerta-status-badge,
+.v-application .alerta-status-badge {
+  background-color: #8D8D8D !important;
+  color: #FFFFFF !important;
+}
+
+#alerta .alerta-status-open,
+.application .alerta-status-open,
+.v-application .alerta-status-open {
+  background-color: #8D8D8D !important;
+  color: #FFFFFF !important;
+}
+
+#alerta .alerta-status-ack,
+#alerta .alerta-status-assign,
+.application .alerta-status-ack,
+.application .alerta-status-assign,
+.v-application .alerta-status-ack,
+.v-application .alerta-status-assign {
+  background-color: #757575 !important;
+  color: #FFFFFF !important;
+}
+
+#alerta .alerta-status-shelved,
+.application .alerta-status-shelved,
+.v-application .alerta-status-shelved {
+  background-color: #64748B !important;
+  color: #FFFFFF !important;
+}
+
+#alerta .alerta-status-closed,
+#alerta .alerta-status-expired,
+.application .alerta-status-closed,
+.application .alerta-status-expired,
+.v-application .alerta-status-closed,
+.v-application .alerta-status-expired {
+  background-color: #9E9E9E !important;
+  color: #FFFFFF !important;
 }
 </style>

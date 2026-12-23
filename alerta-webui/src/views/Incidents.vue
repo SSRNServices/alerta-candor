@@ -167,7 +167,7 @@
                 @click="$router.push('/alert/' + props.item.id)"
               >
                 <td>
-                  <span :class="['label', 'label-' + (props.item.severity || 'indeterminate').toLowerCase()]">
+                  <span :class="['alerta-severity-badge', 'alerta-severity-' + (props.item.severity || 'indeterminate').toLowerCase()]">
                     {{ props.item.severity | capitalize }}
                   </span>
                 </td>
@@ -248,7 +248,7 @@
           >
             <td class="text-no-wrap status-sev-cell">
               <div class="badge-stack">
-                <span :class="['inc-status-pill', 'inc-status-' + (props.item.status || 'open').toLowerCase()]">
+                <span :class="['alerta-status-badge', 'alerta-status-' + (props.item.status || 'open').toLowerCase()]">
                   {{ props.item.status | capitalize }}
                 </span>
                 <div
@@ -273,7 +273,7 @@
             </td>
 
             <td class="text-no-wrap">
-              <span :class="['label', 'label-' + (props.item.severity || 'indeterminate').toLowerCase()]">
+              <span :class="['alerta-severity-badge', 'alerta-severity-' + (props.item.severity || 'indeterminate').toLowerCase()]">
                 {{ props.item.severity | capitalize }}
               </span>
             </td>
@@ -1121,35 +1121,6 @@ export default {
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
-}
-
-.inc-status-pill {
-  display: inline-block;
-  height: 20px;
-  line-height: 20px;
-  padding: 0 8px;
-  border-radius: 3px;
-  font-size: 11px;
-  font-weight: 700 !important;
-  letter-spacing: 0.02em;
-  color: #FFFFFF !important;
-  text-transform: capitalize;
-}
-
-.inc-status-open {
-  background-color: #DC2626;
-}
-
-.inc-status-ack {
-  background-color: #D97706;
-}
-
-.inc-status-shelved {
-  background-color: #0284C7;
-}
-
-.inc-status-closed {
-  background-color: #16A34A;
 }
 
 .latest-note-line {

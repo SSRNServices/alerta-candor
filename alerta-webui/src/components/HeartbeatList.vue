@@ -230,33 +230,4 @@ export default {
 </script>
 
 <style>
-.label {
-  font-size: 13px;
-  font-weight: bold;
-  line-height: 14px;
-  color: #ffffff;
-  text-shadow: 0 -1px 0 rgba(0, 0, 0, 0.25);
-  white-space: nowrap;
-  vertical-align: baseline;
-  background-color: #999999;
-}
-
-.label {
-  padding: 1px 4px 2px;
-  -webkit-border-radius: 3px;
-  -moz-border-radius: 3px;
-  border-radius: 3px;
-}
-
-.label-expired {
-  background-color: #b94a48;
-}
-
-.label-slow {
-  background-color: #3a87ad;
-}
-
-.label-ok {
-  background-color: #468847;
-}
 </style>
