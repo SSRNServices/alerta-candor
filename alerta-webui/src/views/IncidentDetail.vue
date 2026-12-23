@@ -675,6 +675,14 @@
                       {{ props.item.duplicateCount || 0 }}
                     </td>
                     <td class="text-no-wrap">
+                      <span
+                        v-for="tag in (props.item.tags || [])"
+                        :key="tag"
+                        class="alert-tag-pill"
+                        :style="{ backgroundColor: getTagColor(tag) }"
+                      >{{ tag }}</span>
+                    </td>
+                    <td class="text-no-wrap">
                       {{ props.item.environment }}
                     </td>
                     <td class="text-no-wrap">
@@ -829,6 +837,7 @@ export default {
       { text: 'Create Time', value: 'createTime' },
       { text: 'Duration', value: 'receiveTime' },
       { text: 'Dupl.', value: 'duplicateCount' },
+      { text: 'Tags', value: 'tags', sortable: false },
       { text: 'Environment', value: 'environment' },
       { text: 'Service', value: 'service' },
       { text: 'Resource', value: 'resource' },
@@ -919,6 +928,7 @@ export default {
   created() {
     this.loadIncident()
     this.$store.dispatch('users/getUsers').catch(() => {})
+    this.$store.dispatch('tags/getTags').catch(() => {})
     window.addEventListener('keydown', this.handleEscape)
   },
   beforeDestroy() {
@@ -934,6 +944,11 @@ export default {
       } else if (this.noteDialog) {
         this.noteDialog = false
       }
+    },
+    getTagColor(tag) {
+      const map = this.$store.getters['tags/tagMap'] || {}
+      const meta = tag ? map[String(tag).toLowerCase()] : null
+      return (meta && meta.color) ? meta.color : '#6B7280'
     },
     loadIncident() {
       return this.$store.dispatch('incidents/getIncident', this.id).catch(() => {})
@@ -1218,6 +1233,19 @@ export default {
 .tags-outlined-box {
   border: 1px solid #D1D5DB;
   border-radius: 4px;
+}
+
+.alert-tag-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  margin: 1px 3px 1px 0;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 15px;
+  color: #FFFFFF;
+  background-color: #6B7280;
+  white-space: nowrap;
 }
 
 .time-pill-btn {

@@ -489,7 +489,7 @@ class Incidents(QueryBuilder):
         qvars = dict()  # type: Dict[str, Any]
         params = MultiDict(params)
 
-        search_q = params.get('q', None)
+        search_q = params.get('q', None) or params.get('text', None)
         if search_q and search_q.strip():
             query.append(
                 "AND (title ILIKE %(search_q)s OR COALESCE(incident_code, '') ILIKE %(search_q)s "
@@ -497,6 +497,19 @@ class Incidents(QueryBuilder):
                 "OR array_to_string(tags, ' ') ILIKE %(search_q)s OR notes::text ILIKE %(search_q)s)"
             )
             qvars['search_q'] = f'%{search_q.strip()}%'
+        params.poplist('q')
+        params.poplist('text')
+
+        from_date = params.get('from-date', default=None, type=DateTime.parse)
+        to_date = params.get('to-date', default=query_time, type=DateTime.parse)
+        if from_date:
+            query.append('AND last_receive_time > %(from_date)s')
+            qvars['from_date'] = from_date.replace(tzinfo=pytz.utc)
+        if to_date:
+            query.append('AND last_receive_time <= %(to_date)s')
+            qvars['to_date'] = to_date.replace(tzinfo=pytz.utc)
+        params.poplist('from-date')
+        params.poplist('to-date')
 
         tag_values = params.poplist('tag')
         if tag_values:

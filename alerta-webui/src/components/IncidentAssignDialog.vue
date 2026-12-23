@@ -155,9 +155,8 @@ export default {
         const desc = first.text || first.event || ''
         this.newIncident.title = host && desc ? `${host}: ${desc}` : (host || desc)
         this.newIncident.severity = this.severities.includes(first.severity) ? first.severity : 'major'
-        const allTags = new Set()
-        this.alerts.forEach(a => (a.tags || []).forEach(t => allTags.add(t)))
-        this.newIncident.tags = Array.from(allTags)
+        // Incident tags are independent from alert regional tags — start empty so operators tag explicitly
+        this.newIncident.tags = []
         this.newIncident.assignee = this.$store.getters['auth/getUsername'] || null
         this.newIncident.note = ''
       }

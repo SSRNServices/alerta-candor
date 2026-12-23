@@ -1,5 +1,5 @@
 <template>
-  <div class="incidents">
+  <div class="incidents-page">
     <!-- Add Incident Dialog -->
     <v-dialog
       v-model="createDialog"
@@ -127,7 +127,7 @@
       </v-card>
     </v-dialog>
 
-    <!-- Linked Alerts Quick Drawer/Dialog -->
+    <!-- Linked Alerts Quick Dialog -->
     <v-dialog
       v-model="alertsDrawer"
       max-width="860px"
@@ -167,7 +167,7 @@
                 @click="$router.push('/alert/' + props.item.id)"
               >
                 <td>
-                  <span :class="['label', 'label-' + props.item.severity.toLowerCase()]">
+                  <span :class="['label', 'label-' + (props.item.severity || 'indeterminate').toLowerCase()]">
                     {{ props.item.severity | capitalize }}
                   </span>
                 </td>
@@ -183,86 +183,52 @@
       </v-card>
     </v-dialog>
 
-    <v-card>
-      <!-- Top Bar -->
-      <v-card-title class="pb-2">
-        <span class="title mr-4 d-flex align-center">
-          <v-icon class="mr-2">mdi-group</v-icon>
-          {{ $t('Incidents') }}
-        </span>
-
+    <v-card
+      flat
+      class="incidents-card"
+    >
+      <!-- Top Action Bar (Excitel-style) -->
+      <div class="incidents-topbar px-3 py-2">
         <v-btn
-          color="primary"
-          class="mr-3"
+          depressed
+          class="add-incident-btn ma-0"
           @click="openCreateDialog"
         >
-          <v-icon left>
+          <v-icon
+            left
+            small
+          >
             add
           </v-icon>
           ADD INCIDENT
         </v-btn>
 
-        <v-btn-toggle
-          v-model="statusFilter"
-          multiple
-          class="mr-3"
-        >
-          <v-btn
-            value="open"
-            flat
-            small
-          >
-            OPEN
-          </v-btn>
-          <v-btn
-            value="ack"
-            flat
-            small
-          >
-            ACK
-          </v-btn>
-          <v-btn
-            value="shelved"
-            flat
-            small
-          >
-            SHELVED
-          </v-btn>
-          <v-btn
-            value="closed"
-            flat
-            small
-          >
-            CLOSED
-          </v-btn>
-        </v-btn-toggle>
-
         <v-spacer />
 
-        <v-select
+        <v-autocomplete
           v-model="ownerFilter"
           :items="ownerFilterItems"
-          :label="$t('IncidentOwner')"
+          label="Incident Owner"
           clearable
           hide-details
-          style="max-width: 220px"
-          class="mr-3"
-        />
-
-        <v-text-field
-          v-model="searchText"
-          append-icon="search"
-          label="Search incidents..."
           single-line
-          hide-details
-          clearable
-          style="max-width: 280px"
-          @keyup.enter="applySearch"
-          @click:clear="clearSearch"
+          class="owner-select mr-2"
         />
-      </v-card-title>
 
-      <!-- Incidents Table -->
+        <v-btn
+          flat
+          icon
+          :class="{ 'filter-active': hasActiveFilter }"
+          title="Filters"
+          @click="sidesheet = !sidesheet"
+        >
+          <v-icon>mdi-filter-variant</v-icon>
+        </v-btn>
+      </div>
+
+      <v-divider />
+
+      <!-- Incidents Table (Clean All-White Rows) -->
       <v-data-table
         :headers="headers"
         :items="incidents"
@@ -277,23 +243,32 @@
           slot-scope="props"
         >
           <tr
-            :style="{ 'background-color': severityColor(props.item.severity), color: '#1A1A1A' }"
-            class="hover-lighten"
-            style="cursor: pointer"
+            class="incident-row"
             @click="openDetail(props.item.id)"
           >
-            <td>
-              <v-chip
-                small
-                label
-                :color="statusColor(props.item.status)"
-                text-color="white"
-              >
-                {{ props.item.status | capitalize }}
-              </v-chip>
+            <td class="text-no-wrap status-sev-cell">
+              <div class="badge-stack">
+                <span :class="['inc-status-pill', 'inc-status-' + (props.item.status || 'open').toLowerCase()]">
+                  {{ props.item.status | capitalize }}
+                </span>
+                <div
+                  v-if="latestNoteObj(props.item)"
+                  class="latest-note-line"
+                  :title="latestNoteText(props.item)"
+                >
+                  <v-icon
+                    size="12"
+                    class="mr-1"
+                    color="#6B7280"
+                  >
+                    mdi-text-short
+                  </v-icon>
+                  <span>{{ latestNoteText(props.item) }}</span>
+                </div>
+              </div>
             </td>
 
-            <td>
+            <td class="text-no-wrap">
               <span :class="['label', 'label-' + (props.item.severity || 'indeterminate').toLowerCase()]">
                 {{ props.item.severity | capitalize }}
               </span>
@@ -321,88 +296,91 @@
               </v-tooltip>
             </td>
 
-            <td class="py-2">
-              <div class="font-weight-medium body-2">
-                <v-chip
+            <td class="py-2 title-cell">
+              <div class="incident-title-line">
+                <span
                   v-if="props.item.incidentCode"
-                  small
-                  label
-                  color="blue-grey darken-3"
-                  text-color="white"
-                  class="mr-2 my-0 font-weight-bold"
+                  class="incident-code-tag mr-2"
                 >
                   {{ props.item.incidentCode }}
-                </v-chip>
-                {{ props.item.title }}
+                </span>
+                <span class="incident-title-text">{{ props.item.title }}</span>
                 <v-chip
                   v-if="props.item.attributes && props.item.attributes.allAlertsClosed && props.item.status !== 'closed'"
-                  x-small
                   small
                   color="teal lighten-4"
                   text-color="teal darken-3"
-                  class="ml-1 my-0"
+                  class="ml-2 my-0"
                 >
                   All alerts closed
                 </v-chip>
               </div>
               <div
-                v-if="latestNote(props.item)"
-                class="caption text-truncate"
-                style="max-width: 360px; color: #374151"
+                v-if="props.item.tags && props.item.tags.length"
+                class="incident-tags-line mt-1"
               >
                 <v-icon
-                  x-small
-                  small
+                  size="14"
+                  color="#9CA3AF"
                   class="mr-1"
                 >
-                  notes
+                  mdi-tag-outline
                 </v-icon>
-                {{ latestNote(props.item) }}
-              </div>
-              <div
-                v-if="props.item.tags && props.item.tags.length"
-                class="mt-1"
-              >
-                <v-chip
+                <span class="incident-tags-label mr-1">Tags:</span>
+                <span
                   v-for="tag in props.item.tags"
                   :key="tag"
-                  small
-                  label
-                  class="mr-1 my-0"
+                  class="incident-tag-chip"
                 >
                   {{ tag }}
-                </v-chip>
+                </span>
               </div>
             </td>
 
             <td class="text-no-wrap">
-              <v-chip
-                small
-                color="primary"
-                text-color="white"
-                style="cursor: pointer"
-                @click.stop="openAlertsDrawer(props.item)"
+              <a
+                href="#"
+                class="alerts-count-link"
+                @click.stop.prevent="openAlertsDrawer(props.item)"
               >
                 {{ props.item.alertCount || 0 }} {{ (props.item.alertCount || 0) === 1 ? 'alert' : 'alerts' }}
-              </v-chip>
+              </a>
             </td>
 
-            <td class="text-no-wrap">
+            <td class="text-no-wrap assignee-cell">
               {{ props.item.assignee || 'Unassigned' }}
             </td>
 
             <td
-              class="text-no-wrap"
+              class="text-no-wrap actions-cell"
               @click.stop
             >
               <v-tooltip bottom>
                 <v-btn
-                  v-if="props.item.status === 'open'"
                   slot="activator"
                   flat
                   icon
                   small
-                  style="color: #1A1A1A"
+                  class="action-icon-btn"
+                  @click="props.item.status === 'closed' ? quickAction(props.item.id, 'open') : fetchIncidents()"
+                >
+                  <v-icon small>
+                    refresh
+                  </v-icon>
+                </v-btn>
+                <span>{{ props.item.status === 'closed' ? 'Reopen' : 'Refresh' }}</span>
+              </v-tooltip>
+
+              <v-tooltip
+                v-if="props.item.status === 'open'"
+                bottom
+              >
+                <v-btn
+                  slot="activator"
+                  flat
+                  icon
+                  small
+                  class="action-icon-btn"
                   @click="quickAction(props.item.id, 'ack')"
                 >
                   <v-icon small>
@@ -412,14 +390,16 @@
                 <span>Acknowledge</span>
               </v-tooltip>
 
-              <v-tooltip bottom>
+              <v-tooltip
+                v-if="props.item.status !== 'closed'"
+                bottom
+              >
                 <v-btn
-                  v-if="props.item.status !== 'closed'"
                   slot="activator"
                   flat
                   icon
                   small
-                  style="color: #1A1A1A"
+                  class="action-icon-btn"
                   @click="openCloseDialog(props.item)"
                 >
                   <v-icon small>
@@ -428,56 +408,204 @@
                 </v-btn>
                 <span>Close</span>
               </v-tooltip>
-
-              <v-tooltip bottom>
-                <v-btn
-                  slot="activator"
-                  flat
-                  icon
-                  small
-                  style="color: #1A1A1A"
-                  @click="openDetail(props.item.id)"
-                >
-                  <v-icon small>
-                    open_in_new
-                  </v-icon>
-                </v-btn>
-                <span>Open Detail</span>
-              </v-tooltip>
-
-              <v-tooltip bottom>
-                <v-btn
-                  slot="activator"
-                  flat
-                  icon
-                  small
-                  style="color: #1A1A1A"
-                  @click="deleteIncident(props.item)"
-                >
-                  <v-icon small>
-                    delete
-                  </v-icon>
-                </v-btn>
-                <span>Delete</span>
-              </v-tooltip>
             </td>
           </tr>
         </template>
 
         <template slot="no-data">
-          <div class="text-xs-center pa-3">
+          <div class="text-xs-center pa-4 grey--text">
             <span v-if="isLoading">{{ $t('Loading') }}...</span>
             <span v-else>No incidents found</span>
           </div>
         </template>
       </v-data-table>
     </v-card>
+
+    <!-- Right-Side Filters Drawer -->
+    <v-navigation-drawer
+      v-model="sidesheet"
+      absolute
+      right
+      temporary
+      hide-overlay
+      width="300"
+      class="elevation-4 incidents-filter-drawer"
+    >
+      <v-card
+        tile
+        flat
+      >
+        <v-toolbar
+          color="#EEEEEE"
+          card
+          dense
+        >
+          <v-toolbar-title class="body-2 font-weight-bold">
+            Filters
+          </v-toolbar-title>
+          <v-spacer />
+          <v-btn
+            icon
+            small
+            @click="sidesheet = false"
+          >
+            <v-icon>close</v-icon>
+          </v-btn>
+        </v-toolbar>
+
+        <v-container
+          fluid
+          grid-list-lg
+        >
+          <v-layout wrap>
+            <v-flex
+              xs12
+              class="pb-0"
+            >
+              <v-text-field
+                v-model="searchText"
+                label="Search"
+                prepend-inner-icon="search"
+                outline
+                clearable
+                hint="Filter results by text search"
+                persistent-hint
+                @keyup.enter="applySearch"
+                @click:clear="clearSearch"
+              />
+            </v-flex>
+
+            <v-flex
+              xs12
+              class="pb-0"
+            >
+              <v-select
+                v-model="statusFilter"
+                :items="statusItems"
+                label="Status"
+                multiple
+                outline
+                hint="Choose one or more status"
+                persistent-hint
+              >
+                <template #selection="{ item }">
+                  <v-chip
+                    small
+                    close
+                    class="ma-0 mr-1 my-1"
+                    @input="removeStatusChip(item)"
+                  >
+                    {{ item }}
+                  </v-chip>
+                </template>
+              </v-select>
+            </v-flex>
+
+            <v-flex
+              xs12
+              class="pb-0"
+            >
+              <div class="caption font-weight-medium grey--text text--darken-2 mb-1">
+                Date/Time
+              </div>
+              <v-select
+                v-model="selectedDatePreset"
+                :items="dateRanges"
+                item-text="text"
+                item-value="value"
+                prepend-inner-icon="schedule"
+                solo
+                flat
+                hide-details
+                class="date-select-box"
+                @change="onDatePresetChange"
+              />
+            </v-flex>
+
+            <template v-if="showCustomDateRange">
+              <v-flex
+                xs7
+                class="pb-0 pr-1"
+              >
+                <v-text-field
+                  v-model="period.startDate"
+                  label="Start Date"
+                  type="date"
+                  outline
+                  hide-details
+                />
+              </v-flex>
+              <v-flex
+                xs5
+                class="pb-0 pl-1"
+              >
+                <v-text-field
+                  v-model="period.startTime"
+                  label="Time"
+                  type="time"
+                  outline
+                  hide-details
+                />
+              </v-flex>
+              <v-flex
+                xs7
+                class="pb-0 pr-1"
+              >
+                <v-text-field
+                  v-model="period.endDate"
+                  label="End Date"
+                  type="date"
+                  outline
+                  hide-details
+                />
+              </v-flex>
+              <v-flex
+                xs5
+                class="pb-0 pl-1"
+              >
+                <v-text-field
+                  v-model="period.endTime"
+                  label="Time"
+                  type="time"
+                  outline
+                  hide-details
+                />
+              </v-flex>
+            </template>
+          </v-layout>
+        </v-container>
+
+        <v-card-actions class="px-3 pt-1 pb-3">
+          <v-btn
+            v-if="showCustomDateRange"
+            small
+            color="primary"
+            depressed
+            @click="applyCustomDateRange"
+          >
+            APPLY
+          </v-btn>
+          <v-spacer />
+          <v-btn
+            flat
+            color="#1976D2"
+            class="font-weight-bold"
+            @click="resetFilters"
+          >
+            RESET
+          </v-btn>
+        </v-card-actions>
+      </v-card>
+    </v-navigation-drawer>
   </div>
 </template>
 
 <script>
 import moment from 'moment'
+import utils from '@/common/utils'
 import IncidentsApi from '@/services/api/incident.service'
+
+const DEFAULT_STATUSES = ['open', 'ack']
 
 export default {
   name: 'Incidents',
@@ -486,6 +614,15 @@ export default {
     tickTimer: null,
     searchDebounce: null,
     searchText: '',
+    sidesheet: false,
+    selectedDatePreset: 'latest',
+    showCustomDateRange: false,
+    period: {
+      startDate: '',
+      startTime: '00:00',
+      endDate: '',
+      endTime: '23:59'
+    },
     createDialog: false,
     saving: false,
     newIncident: {
@@ -503,6 +640,15 @@ export default {
     drawerIncident: null,
     drawerAlerts: [],
     drawerLoading: false,
+    statusItems: ['open', 'ack', 'shelved', 'closed'],
+    dateRanges: [
+      { text: 'Latest', value: 'latest', range: [null, null] },
+      { text: 'Last 1 hour', value: '1h', range: [-3600, null] },
+      { text: 'Last 6 hours', value: '6h', range: [-21600, null] },
+      { text: 'Last 24 hours', value: '24h', range: [-86400, null] },
+      { text: 'Last 7 days', value: '7d', range: [-604800, null] },
+      { text: 'Custom', value: 'custom', range: [0, 0] }
+    ],
     severities: [
       'critical',
       'major',
@@ -514,15 +660,15 @@ export default {
       'ok'
     ],
     headers: [
-      { text: 'Status', value: 'status' },
-      { text: 'Severity', value: 'severity' },
-      { text: 'Last Received', value: 'lastReceiveTime' },
-      { text: 'Duration', value: 'createTime' },
-      { text: 'Last Updated', value: 'updateTime' },
+      { text: 'Status', value: 'status', width: '130px' },
+      { text: 'Severity', value: 'severity', width: '100px' },
+      { text: 'Last Received', value: 'lastReceiveTime', width: '125px' },
+      { text: 'Duration', value: 'createTime', width: '95px' },
+      { text: 'Last Updated', value: 'updateTime', width: '125px' },
       { text: 'Title', value: 'title' },
-      { text: 'Alerts', value: 'alertCount' },
-      { text: 'Assignee', value: 'assignee' },
-      { text: 'Actions', value: 'actions', sortable: false }
+      { text: 'Alerts', value: 'alertCount', width: '85px' },
+      { text: 'Assignee', value: 'assignee', width: '140px' },
+      { text: 'Actions', value: 'actions', sortable: false, width: '120px' }
     ],
     drawerAlertHeaders: [
       { text: 'Severity', value: 'severity', sortable: false },
@@ -546,6 +692,13 @@ export default {
     refresh() {
       return this.$store.state.refresh
     },
+    hasActiveFilter() {
+      const f = this.$store.state.incidents.filter
+      const st = Array.isArray(f.status) ? f.status.slice().sort().join(',') : ''
+      const def = DEFAULT_STATUSES.slice().sort().join(',')
+      const hasDate = f.dateRange && (f.dateRange[0] !== null || f.dateRange[1] !== null)
+      return Boolean(f.q || f.assignee || hasDate || st !== def)
+    },
     statusFilter: {
       get() {
         return this.$store.state.incidents.filter.status || []
@@ -553,6 +706,7 @@ export default {
       set(val) {
         this.$store.dispatch('incidents/setFilter', { status: val })
         this.$store.dispatch('incidents/setPagination', { page: 1 })
+        this.syncHash()
         this.fetchIncidents()
       }
     },
@@ -563,6 +717,7 @@ export default {
       set(val) {
         this.$store.dispatch('incidents/setFilter', { assignee: val || null })
         this.$store.dispatch('incidents/setPagination', { page: 1 })
+        this.syncHash()
         this.fetchIncidents()
       }
     },
@@ -583,6 +738,7 @@ export default {
     },
     ownerFilterItems() {
       const items = [
+        { text: 'All', value: null },
         { text: 'Unassigned', value: '__unassigned__' }
       ]
       this.ownerOptions.forEach(o => items.push({ text: o, value: o }))
@@ -593,9 +749,13 @@ export default {
     searchText(val) {
       if (this.searchDebounce) clearTimeout(this.searchDebounce)
       this.searchDebounce = setTimeout(() => {
-        this.$store.dispatch('incidents/setFilter', { q: val || null })
-        this.$store.dispatch('incidents/setPagination', { page: 1 })
-        this.fetchIncidents()
+        const cleaned = (val || '').trim() || null
+        if (cleaned !== this.$store.state.incidents.filter.q) {
+          this.$store.dispatch('incidents/setFilter', { q: cleaned })
+          this.$store.dispatch('incidents/setPagination', { page: 1 })
+          this.syncHash()
+          this.fetchIncidents()
+        }
       }, 300)
     },
     pagination: {
@@ -617,6 +777,7 @@ export default {
     }
   },
   created() {
+    this.loadFilterFromHash()
     this.searchText = this.$store.state.incidents.filter.q || ''
     this.fetchIncidents()
     this.$store.dispatch('users/getUsers').catch(() => {})
@@ -644,48 +805,135 @@ export default {
         this.closeDialog = false
       } else if (this.createDialog) {
         this.createDialog = false
+      } else if (this.sidesheet) {
+        this.sidesheet = false
       }
+    },
+    loadFilterFromHash() {
+      const rawHash = this.$route.hash || ''
+      if (!rawHash || rawHash === '#') return
+      const parsed = utils.fromHash(rawHash)
+      const update = {}
+      if (parsed.text !== undefined) {
+        update.q = parsed.text || null
+      }
+      if (parsed.status !== undefined) {
+        update.status = parsed.status ? parsed.status.split(',').filter(Boolean) : []
+      }
+      if (parsed.assignee !== undefined) {
+        update.assignee = parsed.assignee || null
+      }
+      if (parsed.dateRange) {
+        const parts = parsed.dateRange.split(',').map(n => (n ? parseInt(n, 10) : null))
+        update.dateRange = [parts[0] || null, parts[1] || null]
+        const preset = this.dateRanges.find(d => d.range[0] === update.dateRange[0] && d.range[1] === update.dateRange[1])
+        if (preset) {
+          this.selectedDatePreset = preset.value
+          this.showCustomDateRange = preset.value === 'custom'
+        } else if (update.dateRange[0] > 0) {
+          this.selectedDatePreset = 'custom'
+          this.showCustomDateRange = true
+          const t1 = moment.unix(update.dateRange[0])
+          const t2 = update.dateRange[1] ? moment.unix(update.dateRange[1]) : moment()
+          this.period = {
+            startDate: t1.format('YYYY-MM-DD'),
+            startTime: t1.format('HH:mm'),
+            endDate: t2.format('YYYY-MM-DD'),
+            endTime: t2.format('HH:mm')
+          }
+        }
+      }
+      if (Object.keys(update).length) {
+        this.$store.dispatch('incidents/setFilter', update)
+      }
+    },
+    syncHash() {
+      const f = this.$store.state.incidents.filter
+      const obj = {
+        text: f.q || null,
+        status: f.status && f.status.length ? f.status.join(',') : null,
+        assignee: f.assignee || null,
+        dateRange: f.dateRange && (f.dateRange[0] !== null || f.dateRange[1] !== null)
+          ? f.dateRange.map(v => (v === null ? '' : v)).join(',')
+          : null
+      }
+      const hashStr = utils.toHash(obj)
+      const target = hashStr ? `#${hashStr}` : this.$route.path
+      if (window.location.hash !== (hashStr ? `#${hashStr}` : '')) {
+        window.history.replaceState(null, null, hashStr ? `${this.$route.path}#${hashStr}` : this.$route.path)
+      }
+      return target
     },
     fetchIncidents() {
       return this.$store.dispatch('incidents/getIncidents').catch(() => {})
     },
     applySearch() {
       if (this.searchDebounce) clearTimeout(this.searchDebounce)
-      this.$store.dispatch('incidents/setFilter', { q: this.searchText || null })
+      this.$store.dispatch('incidents/setFilter', { q: (this.searchText || '').trim() || null })
       this.$store.dispatch('incidents/setPagination', { page: 1 })
+      this.syncHash()
       this.fetchIncidents()
     },
     clearSearch() {
       this.searchText = ''
       this.applySearch()
     },
-    statusColor(status) {
-      if (status === 'open') return 'red darken-1'
-      if (status === 'ack') return 'amber darken-2'
-      if (status === 'shelved') return 'blue darken-1'
-      if (status === 'closed') return 'green darken-1'
-      return 'grey'
+    removeStatusChip(item) {
+      this.statusFilter = (this.statusFilter || []).filter(s => s !== item)
     },
-    severityColor(severity) {
-      const colors = this.$store.getters.getConfig('colors')
-      const sevMap = (colors && colors.severity) || {}
-      const fallback = {
-        critical: '#F78122',
-        major: '#FCE5D2',
-        minor: '#FEF9C3',
-        warning: '#F9C295',
-        normal: '#DCFCE7',
-        cleared: '#DCFCE7',
-        ok: '#DCFCE7',
-        indeterminate: '#F3F4F6',
-        unknown: '#F3F4F6'
+    onDatePresetChange(val) {
+      const opt = this.dateRanges.find(d => d.value === val)
+      if (!opt) return
+      if (val === 'custom') {
+        const now = moment()
+        const dayAgo = moment().subtract(1, 'day')
+        this.period = {
+          startDate: dayAgo.format('YYYY-MM-DD'),
+          startTime: dayAgo.format('HH:mm'),
+          endDate: now.format('YYYY-MM-DD'),
+          endTime: now.format('HH:mm')
+        }
+        this.showCustomDateRange = true
+      } else {
+        this.showCustomDateRange = false
+        this.$store.dispatch('incidents/setFilter', { dateRange: [...opt.range] })
+        this.$store.dispatch('incidents/setPagination', { page: 1 })
+        this.syncHash()
+        this.fetchIncidents()
       }
-      return sevMap[severity] || fallback[severity] || '#FFFFFF'
     },
-    latestNote(incident) {
-      if (!incident.notes || !incident.notes.length) return ''
-      const last = incident.notes[incident.notes.length - 1]
-      return `${last.user ? last.user + ': ' : ''}${last.text}`
+    applyCustomDateRange() {
+      const fromTs = this.period.startDate
+        ? Math.floor(new Date(`${this.period.startDate} ${this.period.startTime || '00:00'}`).getTime() / 1000)
+        : null
+      const toTs = this.period.endDate
+        ? Math.floor(new Date(`${this.period.endDate} ${this.period.endTime || '23:59'}`).getTime() / 1000)
+        : null
+      this.$store.dispatch('incidents/setFilter', { dateRange: [fromTs, toTs] })
+      this.$store.dispatch('incidents/setPagination', { page: 1 })
+      this.syncHash()
+      this.fetchIncidents()
+    },
+    resetFilters() {
+      if (this.searchDebounce) clearTimeout(this.searchDebounce)
+      this.searchText = ''
+      this.selectedDatePreset = 'latest'
+      this.showCustomDateRange = false
+      this.$store.dispatch('incidents/resetFilter')
+      this.$store.dispatch('incidents/setPagination', { page: 1 })
+      this.syncHash()
+      this.fetchIncidents()
+    },
+    latestNoteObj(incident) {
+      if (!incident.notes || !incident.notes.length) return null
+      return incident.notes[incident.notes.length - 1]
+    },
+    latestNoteText(incident) {
+      const last = this.latestNoteObj(incident)
+      if (!last) return ''
+      const user = last.user ? `${last.user}: ` : ''
+      const ago = last.createTime ? ` (${moment.utc(last.createTime).fromNow()})` : ''
+      return `${user}${last.text}${ago}`
     },
     formatLiveDuration(createTime) {
       if (!createTime) return '00:00:00'
@@ -751,13 +999,6 @@ export default {
           this.fetchIncidents()
         })
     },
-    deleteIncident(incident) {
-      if (confirm(`Delete incident "${incident.title}"? Linked alerts will be unlinked, not deleted.`)) {
-        this.$store
-          .dispatch('incidents/deleteIncident', incident.id)
-          .then(() => this.fetchIncidents())
-      }
-    },
     openDetail(id) {
       this.$router.push({ path: `/incidents/${id}` })
     },
@@ -779,11 +1020,180 @@ export default {
 </script>
 
 <style scoped>
+.incidents-page {
+  position: relative;
+  min-height: calc(100vh - 70px);
+}
+
+.incidents-card {
+  background-color: #FFFFFF;
+}
+
+.incidents-topbar {
+  display: flex;
+  align-items: center;
+  background-color: #FFFFFF;
+}
+
+.add-incident-btn {
+  background-color: #1976D2 !important;
+  color: #FFFFFF !important;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+}
+
+.owner-select {
+  max-width: 220px;
+}
+
+.incident-table >>> .v-table {
+  background-color: #FFFFFF;
+}
+
+.incident-table >>> .v-table tbody tr.incident-row {
+  background-color: #FFFFFF !important;
+  color: #1F2937 !important;
+  cursor: pointer;
+}
+
+.incident-table >>> .v-table tbody tr.incident-row:hover {
+  background-color: #F9FAFB !important;
+}
+
 .incident-table >>> .v-table tbody td {
   vertical-align: middle;
-  border-top: 1px solid #EEEEEE;
+  border-bottom: 1px solid #E5E7EB !important;
+  color: #1F2937;
 }
-.hover-lighten:hover {
-  filter: brightness(0.95);
+
+.status-sev-cell {
+  vertical-align: top !important;
+  padding-top: 10px !important;
+  padding-bottom: 10px !important;
+}
+
+.badge-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.inc-status-pill {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 3px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 15px;
+  color: #FFFFFF;
+  text-transform: capitalize;
+}
+
+.inc-status-open {
+  background-color: #DC2626;
+}
+
+.inc-status-ack {
+  background-color: #D97706;
+}
+
+.inc-status-shelved {
+  background-color: #0284C7;
+}
+
+.inc-status-closed {
+  background-color: #16A34A;
+}
+
+.latest-note-line {
+  display: inline-flex;
+  align-items: center;
+  max-width: 230px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  color: #6B7280;
+}
+
+.incident-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.incident-code-tag {
+  font-family: SFMono-Regular, Consolas, Liberation Mono, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 700;
+  color: #374151;
+  background-color: #F3F4F6;
+  border: 1px solid #E5E7EB;
+  border-radius: 3px;
+  padding: 1px 6px;
+}
+
+.incident-title-text {
+  color: #1F2937;
+  font-weight: 500;
+  font-size: 13px;
+}
+
+.incident-tags-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.incident-tags-label {
+  font-size: 11px;
+  color: #6B7280;
+  font-weight: 500;
+}
+
+.incident-tag-chip {
+  display: inline-block;
+  background-color: #E5E7EB;
+  color: #374151;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 16px;
+  padding: 1px 8px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+
+.alerts-count-link {
+  color: #1976D2;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.alerts-count-link:hover {
+  text-decoration: underline;
+}
+
+.action-icon-btn {
+  color: #4B5563 !important;
+  margin: 0 !important;
+}
+
+.date-select-box >>> .v-input__slot {
+  background-color: #F3F4F6 !important;
+  border-radius: 4px;
+}
+
+.filter-active::after {
+  background-color: rgb(255, 82, 82);
+  border-radius: 50%;
+  box-sizing: border-box;
+  content: " ";
+  height: 8px;
+  position: absolute;
+  right: 7px;
+  top: 9px;
+  width: 8px;
 }
 </style>

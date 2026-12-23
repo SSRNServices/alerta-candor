@@ -14,7 +14,8 @@ const state = {
     status: ['open', 'ack'],
     severity: null,
     assignee: null,
-    q: null
+    q: null,
+    dateRange: [null, null]
   },
   pagination: {
     page: 1,
@@ -70,6 +71,18 @@ const actions = {
     }
     if (state.filter.q) {
       params.append('q', state.filter.q)
+    }
+
+    const dr = state.filter.dateRange || [null, null]
+    if (dr[0] > 0) {
+      params.append('from-date', new Date(dr[0] * 1000).toISOString())
+    } else if (dr[0] < 0) {
+      params.append('from-date', new Date(Date.now() + dr[0] * 1000).toISOString())
+    }
+    if (dr[1] > 0) {
+      params.append('to-date', new Date(dr[1] * 1000).toISOString())
+    } else if (dr[1] < 0) {
+      params.append('to-date', new Date(Date.now() + dr[1] * 1000).toISOString())
     }
 
     const sortBy = state.pagination.sortBy || 'lastReceiveTime'
@@ -188,6 +201,15 @@ const actions = {
   },
   setFilter({commit}, filter) {
     commit('SET_FILTER', filter)
+  },
+  resetFilter({commit}) {
+    commit('SET_FILTER', {
+      status: ['open', 'ack'],
+      severity: null,
+      assignee: null,
+      q: null,
+      dateRange: [null, null]
+    })
   },
   setPagination({commit}, pagination) {
     commit('SET_PAGINATION', pagination)

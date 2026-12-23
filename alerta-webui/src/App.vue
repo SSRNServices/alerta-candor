@@ -279,24 +279,25 @@
 
       <v-toolbar
         v-if="$route.name === 'alerts' && selected.length > 0"
-        color="#1E3A8A"
-        dark
-        class="mb-1"
+        color="white"
+        flat
+        class="alerta-toolbar mb-1"
       >
         <v-btn
           icon
+          class="alerta-toolbar-icon"
           @click="clearSelected"
         >
           <v-icon>arrow_back</v-icon>
         </v-btn>
         <span class="hidden-sm-and-down">
-          <v-toolbar-title>
+          <v-toolbar-title class="alerta-selection-title">
             Back
           </v-toolbar-title>
         </span>
         <v-spacer />
 
-        <span class="subheading">
+        <span class="subheading alerta-selection-count">
           {{ selected.length }}<span class="hidden-sm-and-down"> {{ $t('selected') }}</span>
         </span>
 
@@ -518,7 +519,7 @@
             v-show="!isLoggedIn && isSignupEnabled"
             round
             outline
-            color="white"
+            color="#1E3A8A"
             disabled
           >
             {{ $t('SignUp') }}
@@ -958,6 +959,12 @@ export default {
 .alerta-toolbar .v-icon,
 .alerta-toolbar-icon .v-icon {
   color: #374151 !important;
+}
+
+.alerta-selection-title,
+.alerta-selection-count {
+  color: #1F2937 !important;
+  font-weight: 500;
 }
 
 .alerta-brand-link {
