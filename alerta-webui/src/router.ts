@@ -197,9 +197,7 @@ export function createRouter(basePath): VueRouter {
   })
 
   router.afterEach(to => {
-    document.title = to?.meta?.title
-      ? `Candor Solution | ${to.meta.title}`
-      : 'Candor Solution | Alerta'
+    document.title = to?.meta?.title ? `${to.meta.title} | Alerta` : 'Alerta'
   })
 
   router.beforeEach((to, from, next) => {

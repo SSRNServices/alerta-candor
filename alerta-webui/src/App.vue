@@ -15,23 +15,20 @@
         <v-toolbar
           color="white"
           flat
-          class="candor-toolbar"
+          class="alerta-toolbar"
         >
           <v-toolbar-side-icon
-            class="candor-toolbar-icon"
+            class="alerta-toolbar-icon"
             @click.stop="drawer = !drawer"
           />
 
           <router-link
-            to="/"
-            class="toolbar-title candor-brand-link"
+            to="/alerts"
+            class="toolbar-title alerta-brand-link"
           >
-            <img
-              src="/Logo.png"
-              alt="Candor Solution Logo"
-              class="candor-drawer-logo mr-2"
-            >
-            <span class="candor-brand-title">Candor Alerta</span>
+            <v-toolbar-title class="alerta-wordmark">
+              alerta
+            </v-toolbar-title>
           </router-link>
         </v-toolbar>
 
@@ -102,23 +99,20 @@
         v-if="$route.name !== 'alerts' || selected.length == 0"
         color="white"
         flat
-        :class="['candor-toolbar', { 'mb-1': $route.name !== 'login' }]"
+        class="alerta-toolbar mb-1"
       >
         <v-toolbar-side-icon
-          class="candor-toolbar-icon"
+          class="alerta-toolbar-icon"
           @click.stop="drawer = !drawer"
         />
 
         <router-link
-          to="/"
-          class="toolbar-title candor-brand-link"
+          to="/alerts"
+          class="toolbar-title alerta-brand-link"
         >
-          <img
-            src="/Logo.png"
-            alt="Candor Solution Logo"
-            class="candor-toolbar-logo mr-2"
-          >
-          <span class="candor-brand-title font-weight-bold">Candor Alerta</span>
+          <v-toolbar-title class="alerta-wordmark">
+            alerta
+          </v-toolbar-title>
         </router-link>
 
         <v-spacer />
@@ -134,7 +128,7 @@
           clearable
           height="40"
           background-color="#F3F4F6"
-          class="pt-2 mr-3 hidden-sm-and-down candor-search"
+          class="pt-2 mr-3 hidden-sm-and-down alerta-search"
           @focus="hasFocus = true"
           @blur="hasFocus = false"
           @change="submitSearch"
@@ -577,27 +571,6 @@
           {{ $t('LogIn') }}
         </v-btn>
       </span>
-      <v-footer
-        v-if="$route.name !== 'login'"
-        height="auto"
-        dark
-        class="candor-footer"
-      >
-        <v-layout
-          justify-center
-          row
-          wrap
-          class="py-2 px-3"
-        >
-          <span class="caption candor-footer-text">
-            © 2026 Candor Solution. All rights reserved. | NOC Support:
-            <a
-              href="mailto:noc@candorsolution.com"
-              class="candor-footer-link"
-            >noc@candorsolution.com</a>
-          </span>
-        </v-layout>
-      </v-footer>
     </div>
   </v-app>
 </template>
@@ -967,77 +940,41 @@ export default {
   text-decoration: inherit;
 }
 
-.candor-toolbar {
+.alerta-toolbar {
   background-color: #FFFFFF !important;
   border-bottom: 1px solid #E5E7EB;
   color: #1F2937 !important;
 }
 
-.candor-toolbar .v-icon,
-.candor-toolbar-icon .v-icon {
+.alerta-toolbar .v-icon,
+.alerta-toolbar-icon .v-icon {
   color: #374151 !important;
 }
 
-.candor-brand-link {
+.alerta-brand-link {
   display: flex;
   align-items: center;
   min-width: 0;
 }
 
-.candor-toolbar-logo {
-  max-height: 36px;
-  max-width: 160px;
-  width: auto;
-  display: block;
-  object-fit: contain;
-}
-
-.candor-drawer-logo {
-  max-height: 32px;
-  max-width: 120px;
-  width: auto;
-  display: block;
-  object-fit: contain;
-}
-
-.candor-brand-title {
-  color: #0F1E36;
-  font-family: 'Segoe UI', Roboto, sans-serif;
-  font-size: 19px;
+.alerta-wordmark {
+  font-family: Georgia, 'Times New Roman', serif;
   font-weight: 700;
-  letter-spacing: 0.4px;
-  white-space: nowrap;
+  font-style: italic;
+  font-size: 22px;
+  letter-spacing: 0.5px;
+  color: #1F2937;
+  line-height: 1;
 }
 
-.candor-search .v-input__slot {
+.alerta-search .v-input__slot {
   background-color: #F3F4F6 !important;
   border-radius: 6px;
 }
 
-.candor-search input,
-.candor-search .v-label {
+.alerta-search input,
+.alerta-search .v-label {
   color: #1F2937 !important;
-}
-
-.candor-footer {
-  background-color: #0F1E36 !important;
-  border-top: 1px solid rgba(14, 165, 233, 0.25);
-}
-
-.candor-footer-text {
-  color: #CBD5E1;
-  text-align: center;
-}
-
-.candor-footer-link {
-  color: #38BDF8;
-  text-decoration: none;
-  font-weight: 500;
-}
-
-.candor-footer-link:hover {
-  text-decoration: underline;
-  color: #7DD3FC;
 }
 
 .btn--plain {
