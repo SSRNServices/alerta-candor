@@ -13,23 +13,24 @@
         app
       >
         <v-toolbar
-          dark
+          color="white"
           flat
           class="candor-toolbar"
         >
-          <v-toolbar-side-icon @click.stop="drawer = !drawer" />
+          <v-toolbar-side-icon
+            class="candor-toolbar-icon"
+            @click.stop="drawer = !drawer"
+          />
 
           <router-link
             to="/"
             class="toolbar-title candor-brand-link"
           >
-            <span class="candor-logo-badge mr-2">
-              <img
-                src="/Logo.png"
-                alt="Candor Solution Logo"
-                class="candor-drawer-logo"
-              >
-            </span>
+            <img
+              src="/Logo.png"
+              alt="Candor Solution Logo"
+              class="candor-drawer-logo mr-2"
+            >
             <span class="candor-brand-title">Candor Alerta</span>
           </router-link>
         </v-toolbar>
@@ -99,11 +100,12 @@
 
       <v-toolbar
         v-if="$route.name !== 'alerts' || selected.length == 0"
-        dark
+        color="white"
         flat
         :class="['candor-toolbar', { 'mb-1': $route.name !== 'login' }]"
       >
         <v-toolbar-side-icon
+          class="candor-toolbar-icon"
           @click.stop="drawer = !drawer"
         />
 
@@ -111,15 +113,12 @@
           to="/"
           class="toolbar-title candor-brand-link"
         >
-          <span class="candor-logo-badge mr-3">
-            <img
-              src="/Logo.png"
-              alt="Candor Solution Logo"
-              class="candor-toolbar-logo"
-            >
-          </span>
-          <span class="candor-brand-title font-weight-bold white--text">Candor Alerta</span>
-          <span class="caption ml-2 hidden-xs-only candor-brand-subtext">NOC Monitoring</span>
+          <img
+            src="/Logo.png"
+            alt="Candor Solution Logo"
+            class="candor-toolbar-logo mr-2"
+          >
+          <span class="candor-brand-title font-weight-bold">Candor Alerta</span>
         </router-link>
 
         <v-spacer />
@@ -127,13 +126,14 @@
         <v-text-field
           v-if="$route.name === 'alerts'"
           v-model="query"
-          :flat="!hasFocus"
+          flat
           :label="$t('Search')"
           prepend-inner-icon="search"
           solo
           light
           clearable
           height="40"
+          background-color="#F3F4F6"
           class="pt-2 mr-3 hidden-sm-and-down candor-search"
           @focus="hasFocus = true"
           @blur="hasFocus = false"
@@ -148,7 +148,7 @@
             >
               <template #activator="{ on, attrs }">
                 <v-icon
-                  color="white"
+                  color="#374151"
                   v-bind="attrs"
                   v-on="on"
                   @click="saveSearch"
@@ -266,7 +266,7 @@
             v-show="!isLoggedIn && isSignupEnabled"
             round
             outline
-            color="white"
+            color="#1E3A8A"
             to="/signup"
           >
             {{ $t('SignUp') }}
@@ -952,6 +952,7 @@ export default {
     onIncidentAssigned() {
       this.clearSelected()
       this.$store.dispatch('alerts/getAlerts')
+      this.$store.dispatch('incidents/getIncidents').catch(() => {})
     }
   }
 }
@@ -967,8 +968,14 @@ export default {
 }
 
 .candor-toolbar {
-  background: linear-gradient(90deg, #0F1E36 0%, #1E3A8A 100%) !important;
-  border-bottom: 1px solid rgba(14, 165, 233, 0.3);
+  background-color: #FFFFFF !important;
+  border-bottom: 1px solid #E5E7EB;
+  color: #1F2937 !important;
+}
+
+.candor-toolbar .v-icon,
+.candor-toolbar-icon .v-icon {
+  color: #374151 !important;
 }
 
 .candor-brand-link {
@@ -977,19 +984,8 @@ export default {
   min-width: 0;
 }
 
-.candor-logo-badge {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  background-color: #FFFFFF;
-  border-radius: 6px;
-  padding: 2px 6px;
-  line-height: 1;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
-}
-
 .candor-toolbar-logo {
-  max-height: 34px;
+  max-height: 36px;
   max-width: 160px;
   width: auto;
   display: block;
@@ -997,26 +993,30 @@ export default {
 }
 
 .candor-drawer-logo {
-  max-height: 30px;
-  max-width: 110px;
+  max-height: 32px;
+  max-width: 120px;
   width: auto;
   display: block;
   object-fit: contain;
 }
 
 .candor-brand-title {
-  color: #FFFFFF;
+  color: #0F1E36;
   font-family: 'Segoe UI', Roboto, sans-serif;
   font-size: 19px;
   font-weight: 700;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
   white-space: nowrap;
 }
 
-.candor-brand-subtext {
-  color: #93C5FD;
-  font-weight: 500;
-  white-space: nowrap;
+.candor-search .v-input__slot {
+  background-color: #F3F4F6 !important;
+  border-radius: 6px;
+}
+
+.candor-search input,
+.candor-search .v-label {
+  color: #1F2937 !important;
 }
 
 .candor-footer {
@@ -1038,10 +1038,6 @@ export default {
 .candor-footer-link:hover {
   text-decoration: underline;
   color: #7DD3FC;
-}
-
-.candor-search .v-input__slot {
-  border-radius: 6px;
 }
 
 .btn--plain {

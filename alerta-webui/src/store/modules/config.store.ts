@@ -41,6 +41,7 @@ const state = {
   },
   audio: {},
   columns: [
+    'incident',
     'severity',
     'status',
     'createTime',
@@ -60,7 +61,7 @@ const state = {
   filter: {
     text: null,
     environment: null,
-    status: null,
+    status: ['open', 'assign', 'ack'],
     service: null,
     group: null,
     tags: null,
@@ -75,6 +76,9 @@ const state = {
 const mutations = {
   SET_CONFIG(state, config) {
     stateMerge(state, config)
+    if (Array.isArray(state.columns) && !state.columns.includes('incident')) {
+      state.columns = ['incident', ...state.columns]
+    }
   }
 }
 

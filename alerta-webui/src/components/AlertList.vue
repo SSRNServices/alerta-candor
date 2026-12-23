@@ -43,7 +43,7 @@
             />
           </td>
           <td
-            v-for="col in $config.columns"
+            v-for="col in displayColumns"
             :key="col"
             :class="['text-no-wrap', textColor(props.item)]"
             :style="[fontStyle, { color: rowTextColor(props.item) }]"
@@ -83,7 +83,7 @@
               class="incident-cell"
             >
               <v-tooltip
-                v-if="props.item.incidentId"
+                v-if="props.item.incidentId || props.item.incident"
                 top
                 :open-delay="0"
                 :close-delay="0"
@@ -93,17 +93,17 @@
                     type="button"
                     class="incident-badge-btn"
                     v-on="on"
-                    @click.stop="$router.push('/incidents/' + props.item.incidentId)"
+                    @click.stop="$router.push('/incidents/' + (props.item.incidentId || props.item.incident))"
                   >
                     <v-icon class="incident-badge-icon">
                       mdi-group
                     </v-icon>
                     <span class="incident-badge-code">
-                      {{ props.item.incidentCode || (props.item.incidentId && props.item.incidentId.slice(0, 8).toLowerCase()) }}
+                      {{ props.item.incidentCode || String(props.item.incidentId || props.item.incident).slice(0, 8).toLowerCase() }}
                     </span>
                   </button>
                 </template>
-                <span>{{ props.item.incidentTitle || props.item.incidentCode || props.item.incidentId }}</span>
+                <span>{{ props.item.incidentTitle || props.item.incidentCode || props.item.incidentId || props.item.incident }}</span>
               </v-tooltip>
             </span>
             <span
@@ -521,7 +521,7 @@ export default {
       event: { text: i18n.t('Event'), value: 'event' },
       environment: { text: i18n.t('Environment'), value: 'environment' },
       severity: { text: i18n.t('Severity'), value: 'severity' },
-      incident: { text: i18n.t('Incident'), value: 'incident', sortable: false, align: 'center', width: '92px', class: 'incident-header' },
+      incident: { text: i18n.t('Incident'), value: 'incident', sortable: false, align: 'center', width: '108px', class: 'incident-header' },
       correlate: { text: i18n.t('Correlate'), value: 'correlate' },
       status: { text: i18n.t('Status'), value: 'status' },
       service: { text: i18n.t('Service'), value: 'service' },
@@ -598,8 +598,15 @@ export default {
     actions() {
       return this.$config.actions
     },
+    displayColumns() {
+      const cols = Array.isArray(this.$config.columns) ? [...this.$config.columns] : []
+      if (!cols.includes('incident')) {
+        cols.unshift('incident')
+      }
+      return cols
+    },
     customHeaders() {
-      return this.$config.columns.map(c =>
+      return this.displayColumns.map(c =>
         this.headersMap[c] || { text: this.$options.filters.capitalize(c), value: 'attributes.' + c }
       )
     },
@@ -819,9 +826,9 @@ export default {
 }
 
 .incident-header {
-  width: 92px;
-  min-width: 92px;
-  max-width: 92px;
+  width: 108px;
+  min-width: 108px;
+  max-width: 108px;
   text-align: center !important;
   padding: 0 6px !important;
 }
@@ -830,48 +837,49 @@ export default {
   display: flex;
   justify-content: center;
   align-items: center;
-  width: 80px;
+  min-width: 92px;
   margin: 0 auto;
 }
 
 .incident-badge-btn {
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 2px;
-  padding: 3px 6px;
-  border-radius: 4px;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 3px;
   cursor: pointer;
   text-decoration: none;
-  background: transparent;
+  background-color: #1E3A8A;
   border: none;
-  box-shadow: none;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
   transition: background-color 0.15s ease;
+  white-space: nowrap;
 }
 
 .incident-badge-btn:hover {
-  background-color: rgba(0, 0, 0, 0.06);
+  background-color: #0F1E36;
 }
 
 .incident-badge-icon {
-  font-size: 16px !important;
+  font-size: 13px !important;
   line-height: 1 !important;
-  color: #5F6368 !important;
+  color: #FFFFFF !important;
 }
 
 .incident-badge-code {
+  font-family: SFMono-Regular, Consolas, Liberation Mono, Menlo, monospace;
   font-size: 11px;
-  line-height: 1.1;
-  font-weight: 500;
-  letter-spacing: 0.2px;
-  color: #4B5563;
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+  color: #FFFFFF;
   text-transform: lowercase;
 }
 
 .incident-badge-btn:hover .incident-badge-icon,
 .incident-badge-btn:hover .incident-badge-code {
-  color: #111827 !important;
+  color: #FFFFFF !important;
 }
 
 .comfortable table.v-table tbody td, table.v-table tbody th {

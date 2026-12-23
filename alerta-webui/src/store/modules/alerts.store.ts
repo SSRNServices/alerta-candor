@@ -31,7 +31,7 @@ const state = {
     // local defaults
     environment: null,
     text: null,
-    status: ['open', 'ack'],
+    status: ['open', 'assign', 'ack'],
     service: null,
     group: null,
     tags: null,
