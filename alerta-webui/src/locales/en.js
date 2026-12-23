@@ -11,6 +11,7 @@ export const en = {
   SignIn: 'Sign In',
 
   // sidenav
+  Dashboard: 'Dashboard',
   Alerts: 'Alerts',
   Incidents: 'Incidents',
   Incident: 'Incident',

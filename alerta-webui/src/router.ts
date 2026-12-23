@@ -14,6 +14,12 @@ export function createRouter(basePath): VueRouter {
     base: basePath || process.env.BASE_URL,
     routes: [
       {
+        path: '/dashboard',
+        name: 'dashboard',
+        component: () => import(/* webpackChunkName: 'user' */ './views/Dashboard.vue'),
+        meta: {title: 'Dashboard', requiresAuth: true}
+      },
+      {
         path: '/alerts',
         name: 'alerts',
         component: Alerts,

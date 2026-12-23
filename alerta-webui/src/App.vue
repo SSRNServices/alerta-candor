@@ -610,6 +610,13 @@ export default {
     items() {
       return [
         {
+          icon: 'mdi-view-dashboard-outline',
+          text: i18n.t('Dashboard'),
+          path: '/dashboard',
+          perms: 'read:alerts',
+          show: true
+        },
+        {
           icon: 'list',
           text: i18n.t('Alerts'),
           path: '/alerts',
