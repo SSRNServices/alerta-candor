@@ -1,3 +1,4 @@
+import 'echarts'
 import {use} from 'echarts/core'
 import {CanvasRenderer} from 'echarts/renderers'
 import {
@@ -7,17 +8,24 @@ import {
   SunburstChart,
   HeatmapChart,
   ScatterChart,
-  EffectScatterChart
+  EffectScatterChart,
+  GaugeChart
 } from 'echarts/charts'
 import {
-  TitleComponent,
+  GridComponent,
   TooltipComponent,
   LegendComponent,
-  GridComponent,
   DataZoomComponent,
+  DataZoomInsideComponent,
+  DataZoomSliderComponent,
   VisualMapComponent,
+  VisualMapContinuousComponent,
+  VisualMapPiecewiseComponent,
+  TitleComponent,
   ToolboxComponent,
-  MarkLineComponent
+  MarkLineComponent,
+  MarkPointComponent,
+  AriaComponent
 } from 'echarts/components'
 import VChart from 'vue-echarts'
 
@@ -30,15 +38,43 @@ use([
   HeatmapChart,
   ScatterChart,
   EffectScatterChart,
-  TitleComponent,
+  GaugeChart,
+  GridComponent,
   TooltipComponent,
   LegendComponent,
-  GridComponent,
   DataZoomComponent,
+  DataZoomInsideComponent,
+  DataZoomSliderComponent,
   VisualMapComponent,
+  VisualMapContinuousComponent,
+  VisualMapPiecewiseComponent,
+  TitleComponent,
   ToolboxComponent,
-  MarkLineComponent
+  MarkLineComponent,
+  MarkPointComponent,
+  AriaComponent
 ])
+
+export function safeNum(val: any, fallback = 0): number {
+  const n = Number(val)
+  return Number.isFinite(n) ? n : fallback
+}
+
+export function safeNumArray(arr: any): number[] {
+  if (!Array.isArray(arr)) return []
+  return arr.map(v => safeNum(v, 0))
+}
+
+export function safeChartOption(builder: () => object): object {
+  try {
+    const opt = builder()
+    return opt && typeof opt === 'object' ? opt : {}
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error('[Dashboard] Failed to build ECharts option:', err)
+    return {}
+  }
+}
 
 export const NOC_COLORS = {
   critical: '#DC2626',

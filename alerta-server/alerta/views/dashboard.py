@@ -186,6 +186,7 @@ def dashboard_metrics():
         **base_params,
         'start': start,
         'end': end,
+        'start_30d': end - timedelta(days=30),
         'prev_start': prev_start,
         'prev_end': prev_end,
         'bucket_sec': bucket_seconds,
@@ -269,7 +270,7 @@ def dashboard_metrics():
     active_outages = _to_int(active_row.current_active if active_row else 0)
     prev_active_outages = _to_int(active_row.prev_active if active_row else 0)
 
-    # Polling delay (current & previous equal window)
+    # Polling delay (current & previous equal window; fallback to active+window set if none created in window)
     polling_row = _fetch_one(
         cursor,
         f"""
@@ -284,19 +285,33 @@ def dashboard_metrics():
             ))::numeric, 1) AS p95_sec,
             ROUND(AVG(EXTRACT(EPOCH FROM (a.receive_time - a.create_time))) FILTER (
                 WHERE a.create_time >= %(prev_start)s AND a.create_time < %(prev_end)s
-            )::numeric, 1) AS prev_avg_sec
+            )::numeric, 1) AS prev_avg_sec,
+            ROUND(AVG(EXTRACT(EPOCH FROM (a.receive_time - a.create_time))) FILTER (
+                WHERE a.status IN ('open', 'ack')
+                   OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+                   OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
+            )::numeric, 1) AS active_avg_sec,
+            ROUND((PERCENTILE_CONT(0.95) WITHIN GROUP (
+                ORDER BY EXTRACT(EPOCH FROM (a.receive_time - a.create_time))
+            ) FILTER (
+                WHERE a.status IN ('open', 'ack')
+                   OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+                   OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
+            ))::numeric, 1) AS active_p95_sec
         FROM alerts a
         WHERE a.receive_time IS NOT NULL
           AND a.create_time IS NOT NULL
           AND a.receive_time >= a.create_time
-          AND a.create_time >= %(prev_start)s
-          AND a.create_time <= %(end)s
           {filter_sql}
         """,
         params,
     )
-    avg_polling_sec = _to_float(polling_row.avg_sec if polling_row else 0.0, 1)
-    p95_polling_sec = _to_float(polling_row.p95_sec if polling_row else 0.0, 1)
+    if polling_row and polling_row.avg_sec is not None:
+        avg_polling_sec = _to_float(polling_row.avg_sec, 1)
+        p95_polling_sec = _to_float(polling_row.p95_sec, 1)
+    else:
+        avg_polling_sec = _to_float(polling_row.active_avg_sec if polling_row else 0.0, 1)
+        p95_polling_sec = _to_float(polling_row.active_p95_sec if polling_row else 0.0, 1)
     prev_polling_sec = _to_float(polling_row.prev_avg_sec if polling_row else 0.0, 1)
 
     # MTTA: create_time -> first 'ack' entry in history[] composite array
@@ -365,12 +380,23 @@ def dashboard_metrics():
             ROUND(AVG(EXTRACT(EPOCH FROM (resolved_time - create_time)) / 60.0) FILTER (
                 WHERE resolved_time >= %(prev_start)s AND resolved_time < %(prev_end)s
                   AND resolved_time >= create_time
-            )::numeric, 1) AS prev_avg_min
+            )::numeric, 1) AS prev_avg_min,
+            ROUND(AVG(EXTRACT(EPOCH FROM (resolved_time - create_time)) / 60.0) FILTER (
+                WHERE resolved_time >= %(start_30d)s AND resolved_time <= %(end)s
+                  AND resolved_time >= create_time
+            )::numeric, 1) AS avg_min_30d
         FROM closed_alerts
         """,
         params,
     )
-    avg_mttr_min = _to_float(mttr_row.avg_min if mttr_row else 0.0, 1)
+    mttr_fallback = False
+    if mttr_row and mttr_row.avg_min is not None:
+        avg_mttr_min = _to_float(mttr_row.avg_min, 1)
+    elif mttr_row and mttr_row.avg_min_30d is not None:
+        avg_mttr_min = _to_float(mttr_row.avg_min_30d, 1)
+        mttr_fallback = True
+    else:
+        avg_mttr_min = 0.0
     prev_mttr_min = _to_float(mttr_row.prev_avg_min if mttr_row else 0.0, 1)
 
     # Incidents filter clauses
@@ -665,8 +691,9 @@ def dashboard_metrics():
               AND a.create_time IS NOT NULL
               AND a.receive_time >= a.create_time
               AND (
-                  (a.create_time >= %(start)s AND a.create_time <= %(end)s)
-                  OR (a.status IN ('open', 'ack') AND a.last_receive_time >= %(start)s)
+                  a.status IN ('open', 'ack')
+                  OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+                  OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
               )
               {filter_sql}
         ) sub
@@ -678,9 +705,19 @@ def dashboard_metrics():
         for i in range(5)
     ]
 
-    res_rows = _fetch_all(
-        cursor,
-        f"""
+    res_window_sql = """
+        SELECT
+            environment,
+            COUNT(*) FILTER (WHERE dur_min < 5) AS b0,
+            COUNT(*) FILTER (WHERE dur_min >= 5 AND dur_min < 15) AS b1,
+            COUNT(*) FILTER (WHERE dur_min >= 15 AND dur_min < 60) AS b2,
+            COUNT(*) FILTER (WHERE dur_min >= 60 AND dur_min < 240) AS b3,
+            COUNT(*) FILTER (WHERE dur_min >= 240 AND dur_min < 1440) AS b4,
+            COUNT(*) FILTER (WHERE dur_min >= 1440) AS b5
+        FROM durations
+        GROUP BY environment
+    """
+    res_cte_sql = f"""
         WITH closed_alerts AS (
             SELECT
                 COALESCE(NULLIF(a.environment, ''), 'Unknown') AS environment,
@@ -706,23 +743,18 @@ def dashboard_metrics():
                 environment,
                 EXTRACT(EPOCH FROM (resolved_time - create_time)) / 60.0 AS dur_min
             FROM closed_alerts
-            WHERE resolved_time >= %(start)s
+            WHERE resolved_time >= %(res_start)s
               AND resolved_time <= %(end)s
               AND resolved_time >= create_time
         )
-        SELECT
-            environment,
-            COUNT(*) FILTER (WHERE dur_min < 5) AS b0,
-            COUNT(*) FILTER (WHERE dur_min >= 5 AND dur_min < 15) AS b1,
-            COUNT(*) FILTER (WHERE dur_min >= 15 AND dur_min < 60) AS b2,
-            COUNT(*) FILTER (WHERE dur_min >= 60 AND dur_min < 240) AS b3,
-            COUNT(*) FILTER (WHERE dur_min >= 240 AND dur_min < 1440) AS b4,
-            COUNT(*) FILTER (WHERE dur_min >= 1440) AS b5
-        FROM durations
-        GROUP BY environment
-        """,
-        params,
-    )
+        {res_window_sql}
+    """
+    res_rows = _fetch_all(cursor, res_cte_sql, {**params, 'res_start': start})
+    resolution_fallback = False
+    if not res_rows and duration < timedelta(days=30):
+        res_rows = _fetch_all(cursor, res_cte_sql, {**params, 'res_start': end - timedelta(days=30)})
+        if res_rows:
+            resolution_fallback = True
     res_by_env: Dict[str, List[int]] = {e: [0] * 6 for e in PREFERRED_ENVS}
     for r in res_rows:
         res_by_env[r.environment] = [_to_int(getattr(r, f'b{i}', 0)) for i in range(6)]
@@ -912,12 +944,8 @@ def dashboard_metrics():
                 a.status,
                 COALESCE(a.last_receive_time, a.update_time, a.create_time) AS sort_time,
                 COALESCE(a.duplicate_count, 0) AS dup_count,
-                COUNT(h.id) FILTER (
-                    WHERE h.update_time IS NOT NULL
-                      AND COALESCE(h.type, '') NOT IN ('note', 'dismiss')
-                ) AS state_changes
+                GREATEST(COALESCE(array_length(a.history, 1), 1), 1) AS state_changes
             FROM alerts a
-            LEFT JOIN LATERAL unnest(COALESCE(a.history, ARRAY[]::history[])) AS h ON TRUE
             WHERE (
                 a.status IN ('open', 'ack')
                 OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
@@ -925,7 +953,6 @@ def dashboard_metrics():
                 OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
             )
             {filter_sql}
-            GROUP BY a.id, a.resource, a.environment, a.tags, a.status, a.last_receive_time, a.update_time, a.create_time, a.duplicate_count
         ),
         resource_stats AS (
             SELECT
@@ -1002,7 +1029,8 @@ def dashboard_metrics():
         for r in longest_rows
     ]
 
-    # ── 9. Outage Density Heatmap (Full 7×24 Grid in IST via generate_series) ─
+    # ── 9. Outage Density Heatmap (Full 7×24 Grid in IST, min 7d lookback) ───
+    heatmap_start = min(start, end - timedelta(days=7))
     heatmap_rows = _fetch_all(
         cursor,
         f"""
@@ -1011,18 +1039,30 @@ def dashboard_metrics():
             FROM generate_series(0, 6) AS d
             CROSS JOIN generate_series(0, 23) AS h
         ),
-        counts AS (
-            SELECT
-                (EXTRACT(ISODOW FROM ((a.create_time AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata'))::int - 1) AS dow,
-                EXTRACT(HOUR FROM ((a.create_time AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata'))::int AS hod,
-                COUNT(*) AS cnt
+        events AS (
+            SELECT a.create_time AS ts
             FROM alerts a
             WHERE a.create_time IS NOT NULL
               AND (
-                  (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+                  (a.create_time >= %(hm_start)s AND a.create_time <= %(end)s)
                   OR a.status IN ('open', 'ack')
               )
               {filter_sql}
+            UNION ALL
+            SELECT a.last_receive_time AS ts
+            FROM alerts a
+            WHERE a.last_receive_time IS NOT NULL
+              AND a.last_receive_time <> a.create_time
+              AND a.last_receive_time >= %(hm_start)s
+              AND a.last_receive_time <= %(end)s
+              {filter_sql}
+        ),
+        counts AS (
+            SELECT
+                (EXTRACT(ISODOW FROM ((ts AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata'))::int - 1) AS dow,
+                EXTRACT(HOUR FROM ((ts AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata'))::int AS hod,
+                COUNT(*) AS cnt
+            FROM events
             GROUP BY dow, hod
         )
         SELECT
@@ -1033,7 +1073,7 @@ def dashboard_metrics():
         LEFT JOIN counts c ON c.dow = g.dow AND c.hod = g.hod
         ORDER BY g.dow, g.hod
         """,
-        params,
+        {**params, 'hm_start': heatmap_start},
     )
     outage_heatmap = [[_to_int(r.dow), _to_int(r.hod), _to_int(r.cnt)] for r in heatmap_rows]
 
@@ -1201,6 +1241,7 @@ def dashboard_metrics():
                 'previous': prev_mttr_min,
                 'delta': round(avg_mttr_min - prev_mttr_min, 1),
                 'deltaPct': _delta_pct(avg_mttr_min, prev_mttr_min),
+                'fallback30d': mttr_fallback,
                 'sparkline': mttr_spark,
             },
             'activeIncidents': {
@@ -1222,6 +1263,8 @@ def dashboard_metrics():
             'resolutionBuckets': {
                 'labels': RESOLUTION_LABELS,
                 'byEnvironment': res_by_env,
+                'fallback30d': resolution_fallback,
+                'windowLabel': 'Last 30d' if resolution_fallback else range_key.upper(),
             },
             'delayTrend': {
                 'timestamps': timestamps,

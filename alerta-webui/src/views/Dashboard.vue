@@ -285,7 +285,7 @@
           :decimals="1"
           unit="m"
           :color="colors.normal"
-          badge="MTTR"
+          :badge="kpis.avgMttrMin.fallback30d ? '30d MTTR' : 'MTTR'"
         />
 
         <kpi-sparkline-card
@@ -395,7 +395,7 @@
         <div class="noc-col-6">
           <chart-card
             title="Outage Duration & Polling Lag Distribution"
-            :subtitle="distTab === 'resolution' ? 'Closed alert resolution buckets by environment' : 'Cacti-to-Alerta ingestion lag histogram'"
+            :subtitle="distSubtitle"
             :height="280"
             :loading="initialLoading"
             :empty="distTab === 'resolution' ? !hasResolutionBuckets : !hasPollingBuckets"
@@ -754,14 +754,17 @@ import {
   formatBucketLabel,
   formatRelativeAge,
   downloadCsv,
-  exportChartPng
+  exportChartPng,
+  safeNum,
+  safeNumArray,
+  safeChartOption
 } from '@/components/dashboard/echarts'
 
 const DAYS_IST = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 const HOURS_IST = Array.from({length: 24}, (_, i) => `${String(i).padStart(2, '0')}:00`)
 
 function emptyKpi() {
-  return {value: 0, previous: 0, delta: 0, deltaPct: null, sparkline: [], p95: 0}
+  return {value: 0, previous: 0, delta: 0, deltaPct: null, sparkline: [], p95: 0, fallback30d: false}
 }
 
 export default Vue.extend({
@@ -829,7 +832,9 @@ export default Vue.extend({
           pollingDelayBuckets: [] as Array<{label: string; count: number}>,
           resolutionBuckets: {
             labels: ['<5m', '5–15m', '15–60m', '1–4h', '4–24h', '>24h'],
-            byEnvironment: {} as Record<string, number[]>
+            byEnvironment: {} as Record<string, number[]>,
+            fallback30d: false,
+            windowLabel: '24H'
           },
           delayTrend: {
             timestamps: [] as string[],
@@ -998,118 +1003,132 @@ export default Vue.extend({
         dt.avgMttrMin.some((v: number) => v > 0)
       )
     },
+    distSubtitle(): string {
+      if (this.distTab === 'polling') {
+        return 'Cacti-to-Alerta ingestion lag histogram (active + window alerts)'
+      }
+      const res = this.metrics.delayAnalytics.resolutionBuckets
+      return res && res.fallback30d
+        ? 'Closed alert resolution buckets by environment (Last 30d fallback)'
+        : 'Closed alert resolution buckets by environment'
+    },
     hasResolutionBuckets(): boolean {
-      const byEnv = this.metrics.delayAnalytics.resolutionBuckets.byEnvironment
-      return Object.values(byEnv).some(arr => arr.some(v => v > 0))
+      const byEnv = (this.metrics.delayAnalytics.resolutionBuckets && this.metrics.delayAnalytics.resolutionBuckets.byEnvironment) || {}
+      return Object.values(byEnv).some((arr: any) => Array.isArray(arr) && arr.some((v: any) => safeNum(v) > 0))
     },
     hasPollingBuckets(): boolean {
-      return this.metrics.delayAnalytics.pollingDelayBuckets.some(b => b.count > 0)
+      const buckets = this.metrics.delayAnalytics.pollingDelayBuckets || []
+      return buckets.some((b: any) => safeNum(b && b.count) > 0)
     },
 
     // ── Chart 1: Volume & Recovery Trend ─────────────────────────────────────
     volumeOption(): object {
-      const labels = this.volumeTrend.timestamps.map((t: string) =>
-        formatBucketLabel(t, this.selectedRange)
-      )
-      const sev = this.volumeTrend.bySeverity
-      const series: any[] = []
+      return safeChartOption(() => {
+        const vt = this.volumeTrend || {}
+        const timestamps = Array.isArray(vt.timestamps) ? vt.timestamps : []
+        const labels = timestamps.map((t: string) =>
+          formatBucketLabel(t, this.selectedRange)
+        )
+        const sev = vt.bySeverity || {}
+        const series: any[] = []
 
-      if (this.showSeverityBars) {
-        const defs = [
-          {name: 'Critical', data: sev.critical, color: NOC_COLORS.critical},
-          {name: 'Major', data: sev.major, color: NOC_COLORS.major},
-          {name: 'Warning', data: sev.warning, color: NOC_COLORS.warning},
-          {name: 'Minor', data: sev.minor, color: NOC_COLORS.minor},
-          {name: 'Normal', data: sev.normal, color: '#94A3B8'}
-        ]
-        defs.forEach(d => {
-          series.push({
-            name: d.name,
-            type: 'bar',
-            stack: 'severity',
-            barMaxWidth: 16,
-            itemStyle: {color: d.color, opacity: 0.78},
-            data: d.data
+        if (this.showSeverityBars) {
+          const defs = [
+            {name: 'Critical', data: safeNumArray(sev.critical), color: NOC_COLORS.critical},
+            {name: 'Major', data: safeNumArray(sev.major), color: NOC_COLORS.major},
+            {name: 'Warning', data: safeNumArray(sev.warning), color: NOC_COLORS.warning},
+            {name: 'Minor', data: safeNumArray(sev.minor), color: NOC_COLORS.minor},
+            {name: 'Normal', data: safeNumArray(sev.normal), color: '#94A3B8'}
+          ]
+          defs.forEach(d => {
+            series.push({
+              name: d.name,
+              type: 'bar',
+              stack: 'severity',
+              barMaxWidth: 16,
+              itemStyle: {color: d.color, opacity: 0.78},
+              data: d.data
+            })
           })
-        })
-      }
-
-      series.push(
-        {
-          name: 'Opened',
-          type: 'line',
-          smooth: 0.25,
-          showSymbol: false,
-          symbolSize: 5,
-          lineStyle: {width: 2.2, color: NOC_COLORS.open},
-          itemStyle: {color: NOC_COLORS.open},
-          areaStyle: this.showSeverityBars
-            ? undefined
-            : {color: 'rgba(234, 88, 12, 0.12)'},
-          z: 4,
-          data: this.volumeTrend.opened
-        },
-        {
-          name: 'Restored / Closed',
-          type: 'line',
-          smooth: 0.25,
-          showSymbol: false,
-          symbolSize: 5,
-          lineStyle: {width: 2.2, color: NOC_COLORS.closed},
-          itemStyle: {color: NOC_COLORS.closed},
-          areaStyle: this.showSeverityBars
-            ? undefined
-            : {color: 'rgba(22, 163, 74, 0.10)'},
-          z: 4,
-          data: this.volumeTrend.closed
         }
-      )
 
-      return {
-        grid: {left: 16, right: 20, top: 36, bottom: 56, containLabel: true},
-        legend: {
-          top: 0,
-          right: 0,
-          itemWidth: 10,
-          itemHeight: 10,
-          textStyle: {fontSize: 11, color: NOC_COLORS.slate600}
-        },
-        tooltip: {
-          ...TOOLTIP_BASE,
-          trigger: 'axis',
-          axisPointer: {type: 'cross', lineStyle: {color: NOC_COLORS.slate300}}
-        },
-        xAxis: {
-          type: 'category',
-          data: labels,
-          axisLine: {lineStyle: AXIS_LINE_STYLE},
-          axisTick: {show: false},
-          axisLabel: {...AXIS_LABEL_STYLE, hideOverlap: true}
-        },
-        yAxis: {
-          type: 'value',
-          minInterval: 1,
-          axisLine: {show: false},
-          axisTick: {show: false},
-          splitLine: {lineStyle: SPLIT_LINE_STYLE},
-          axisLabel: AXIS_LABEL_STYLE
-        },
-        dataZoom: [
-          {type: 'inside', xAxisIndex: 0},
+        series.push(
           {
-            type: 'slider',
-            xAxisIndex: 0,
-            height: 18,
-            bottom: 8,
-            borderColor: '#E2E8F0',
-            backgroundColor: '#F8FAFC',
-            fillerColor: 'rgba(71, 85, 105, 0.12)',
-            handleStyle: {color: '#64748B', borderColor: '#475569'},
-            textStyle: {color: '#64748B', fontSize: 10}
+            name: 'Opened',
+            type: 'line',
+            smooth: 0.25,
+            showSymbol: false,
+            symbolSize: 5,
+            lineStyle: {width: 2.2, color: NOC_COLORS.open},
+            itemStyle: {color: NOC_COLORS.open},
+            areaStyle: this.showSeverityBars
+              ? undefined
+              : {color: 'rgba(234, 88, 12, 0.12)'},
+            z: 4,
+            data: safeNumArray(vt.opened)
+          },
+          {
+            name: 'Restored / Closed',
+            type: 'line',
+            smooth: 0.25,
+            showSymbol: false,
+            symbolSize: 5,
+            lineStyle: {width: 2.2, color: NOC_COLORS.closed},
+            itemStyle: {color: NOC_COLORS.closed},
+            areaStyle: this.showSeverityBars
+              ? undefined
+              : {color: 'rgba(22, 163, 74, 0.10)'},
+            z: 4,
+            data: safeNumArray(vt.closed)
           }
-        ],
-        series
-      }
+        )
+
+        return {
+          grid: {left: 16, right: 20, top: 36, bottom: 56, containLabel: true},
+          legend: {
+            top: 0,
+            right: 0,
+            itemWidth: 10,
+            itemHeight: 10,
+            textStyle: {fontSize: 11, color: NOC_COLORS.slate600}
+          },
+          tooltip: {
+            ...TOOLTIP_BASE,
+            trigger: 'axis',
+            axisPointer: {type: 'cross', lineStyle: {color: NOC_COLORS.slate300}}
+          },
+          xAxis: {
+            type: 'category',
+            data: labels,
+            axisLine: {lineStyle: AXIS_LINE_STYLE},
+            axisTick: {show: false},
+            axisLabel: {...AXIS_LABEL_STYLE, hideOverlap: true}
+          },
+          yAxis: {
+            type: 'value',
+            minInterval: 1,
+            axisLine: {show: false},
+            axisTick: {show: false},
+            splitLine: {lineStyle: SPLIT_LINE_STYLE},
+            axisLabel: AXIS_LABEL_STYLE
+          },
+          dataZoom: [
+            {type: 'inside', xAxisIndex: 0},
+            {
+              type: 'slider',
+              xAxisIndex: 0,
+              height: 18,
+              bottom: 8,
+              borderColor: '#E2E8F0',
+              backgroundColor: '#F8FAFC',
+              fillerColor: 'rgba(71, 85, 105, 0.12)',
+              handleStyle: {color: '#64748B', borderColor: '#475569'},
+              textStyle: {color: '#64748B', fontSize: 10}
+            }
+          ],
+          series
+        }
+      })
     },
 
     // ── Chart 2: Environment & Status Nested Donut ───────────────────────────
