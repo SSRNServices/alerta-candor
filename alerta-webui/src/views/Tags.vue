@@ -310,7 +310,7 @@
               v-model="form.matchPatterns"
               label="Device / Hostname / IP Match Rules"
               placeholder="e.g. BIHAR-*, MANGOLPURI-*, 103.18.72.*"
-              hint="Press Enter after each pattern. Wildcards (*) match existing and future devices automatically."
+              hint="Press Enter or paste comma/newline-separated lists. Wildcards (*) match existing and future devices automatically."
               persistent-hint
               chips
               multiple
@@ -319,8 +319,10 @@
               outline
               color="#0284C7"
               append-icon=""
-              :delimiters="[',']"
+              :delimiters="[',', ';', '\n']"
               class="mb-2"
+              @input="onPatternsInput"
+              @paste.native="onPatternsPaste"
             />
 
             <v-checkbox
@@ -335,19 +337,19 @@
               <div class="caption font-weight-bold mb-2 grey--text text--darken-2">
                 Badge Color
               </div>
-              <div class="swatch-row">
+              <div class="swatch-row mb-3">
                 <button
                   v-for="swatch in colorSwatches"
                   :key="swatch.hex"
                   type="button"
                   class="color-swatch"
-                  :class="{ 'color-swatch--selected': form.color.toUpperCase() === swatch.hex }"
+                  :class="{ 'color-swatch--selected': normalizedColor === swatch.hex }"
                   :style="{ backgroundColor: swatch.hex }"
                   :title="`${swatch.label} (${swatch.hex})`"
                   @click="form.color = swatch.hex"
                 >
                   <v-icon
-                    v-if="form.color.toUpperCase() === swatch.hex"
+                    v-if="normalizedColor === swatch.hex"
                     dark
                     small
                   >
@@ -355,13 +357,32 @@
                   </v-icon>
                 </button>
               </div>
+              <div class="custom-color-row">
+                <input
+                  v-model="colorPickerValue"
+                  type="color"
+                  title="Pick any custom badge color"
+                  class="color-wheel-input mr-2"
+                >
+                <v-text-field
+                  v-model="form.color"
+                  label="Custom Hex"
+                  placeholder="#1E3A8A"
+                  color="#0284C7"
+                  outline
+                  hide-details
+                  maxlength="7"
+                  class="hex-color-input"
+                  @blur="onHexBlur"
+                />
+              </div>
             </div>
 
             <div class="preview-box pa-3 mt-3">
               <span class="caption grey--text text--darken-1 mr-3">Live Preview:</span>
               <span
                 class="candor-tag-badge"
-                :style="{ backgroundColor: form.color || '#64748B' }"
+                :style="{ backgroundColor: normalizedColor }"
               >
                 {{ form.name || 'Bihar North 1' }}
               </span>
@@ -452,13 +473,28 @@
 </template>
 
 <script>
+const HEX_COLOR_RE = /^#[0-9A-F]{6}$/
+const DEFAULT_TAG_COLOR = '#64748B'
+
 const COLOR_SWATCHES = [
-  { label: 'Slate', hex: '#64748B' },
-  { label: 'Navy', hex: '#1E3A8A' },
-  { label: 'Teal', hex: '#0284C7' },
-  { label: 'Indigo', hex: '#4F46E5' },
+  { label: 'Slate Grey', hex: '#64748B' },
+  { label: 'Charcoal', hex: '#334155' },
+  { label: 'Corporate Navy', hex: '#1E3A8A' },
+  { label: 'Royal Blue', hex: '#2563EB' },
+  { label: 'Sky Blue', hex: '#0284C7' },
+  { label: 'Cyan', hex: '#0891B2' },
+  { label: 'Teal', hex: '#0D9488' },
   { label: 'Emerald', hex: '#059669' },
-  { label: 'Amber', hex: '#D97706' }
+  { label: 'Forest Green', hex: '#15803D' },
+  { label: 'Lime', hex: '#65A30D' },
+  { label: 'Amber', hex: '#D97706' },
+  { label: 'Burnt Orange', hex: '#EA580C' },
+  { label: 'Crimson', hex: '#DC2626' },
+  { label: 'Rose', hex: '#E11D48' },
+  { label: 'Magenta', hex: '#C026D3' },
+  { label: 'Purple', hex: '#9333EA' },
+  { label: 'Indigo', hex: '#4F46E5' },
+  { label: 'Brown', hex: '#78350F' }
 ]
 
 export default {
@@ -514,6 +550,20 @@ export default {
     },
     refresh() {
       return this.$store.state.refresh
+    },
+    normalizedColor() {
+      const candidate = String(this.form.color || '').trim().toUpperCase()
+      return HEX_COLOR_RE.test(candidate) ? candidate : DEFAULT_TAG_COLOR
+    },
+    colorPickerValue: {
+      get() {
+        return this.normalizedColor.toLowerCase()
+      },
+      set(val) {
+        if (val) {
+          this.form.color = String(val).toUpperCase()
+        }
+      }
     }
   },
   watch: {
@@ -564,20 +614,54 @@ export default {
       this.dialog = false
       this.formError = ''
     },
+    onHexBlur() {
+      let raw = String(this.form.color || '').trim().toUpperCase()
+      if (raw && !raw.startsWith('#') && /^[0-9A-F]{6}$/.test(raw)) {
+        raw = '#' + raw
+      }
+      this.form.color = HEX_COLOR_RE.test(raw) ? raw : DEFAULT_TAG_COLOR
+    },
     normalizePatterns(patterns) {
       if (!Array.isArray(patterns)) return []
       const seen = new Set()
       const cleaned = []
       for (const raw of patterns) {
-        const pat = String(raw || '').trim()
-        if (!pat) continue
-        const key = pat.toLowerCase()
-        if (!seen.has(key)) {
-          seen.add(key)
-          cleaned.push(pat)
+        const parts = String(raw || '').split(/[,;\r\n]+/)
+        for (const part of parts) {
+          const pat = part.trim()
+          if (!pat) continue
+          const key = pat.toLowerCase()
+          if (!seen.has(key)) {
+            seen.add(key)
+            cleaned.push(pat)
+          }
         }
       }
       return cleaned
+    },
+    onPatternsInput(values) {
+      const normalized = this.normalizePatterns(values)
+      const changed =
+        !Array.isArray(values) ||
+        normalized.length !== values.length ||
+        normalized.some((v, idx) => v !== values[idx])
+      if (changed) {
+        this.$nextTick(() => {
+          this.form.matchPatterns = normalized
+        })
+      }
+    },
+    onPatternsPaste(event) {
+      const clipboard = event.clipboardData || window.clipboardData
+      if (!clipboard) return
+      const text = clipboard.getData('text') || ''
+      if (!/[,;\r\n]/.test(text)) return
+      event.preventDefault()
+      const merged = this.normalizePatterns([...(this.form.matchPatterns || []), text])
+      this.form.matchPatterns = merged
+      if (event.target && typeof event.target.value === 'string') {
+        event.target.value = ''
+      }
     },
     saveTag() {
       const name = (this.form.name || '').trim()
@@ -591,7 +675,7 @@ export default {
       const payload = {
         name,
         description: (this.form.description || '').trim(),
-        color: (this.form.color || '#64748B').toUpperCase(),
+        color: this.normalizedColor,
         matchPatterns,
         applyToExisting: !!this.form.applyToExisting
       }
@@ -832,12 +916,12 @@ export default {
 .swatch-row {
   display: flex;
   flex-wrap: wrap;
-  gap: 10px;
+  gap: 8px;
 }
 
 .color-swatch {
-  width: 36px;
-  height: 36px;
+  width: 30px;
+  height: 30px;
   border-radius: 6px;
   border: 2px solid transparent;
   cursor: pointer;
@@ -854,6 +938,29 @@ export default {
 .color-swatch--selected {
   border-color: #0F1E36;
   box-shadow: 0 0 0 2px #FFFFFF inset;
+}
+
+.custom-color-row {
+  display: flex;
+  align-items: center;
+}
+
+.color-wheel-input {
+  width: 38px;
+  height: 34px;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 2px;
+  background: #FFFFFF;
+}
+
+.hex-color-input {
+  max-width: 135px;
+}
+
+.hex-color-input .v-input__slot {
+  min-height: 38px !important;
 }
 
 .preview-box {
