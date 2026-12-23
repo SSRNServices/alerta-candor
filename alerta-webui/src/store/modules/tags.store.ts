@@ -50,6 +50,12 @@ const actions = {
       dispatch('getTags')
       return res
     })
+  },
+  reapplyRules({ dispatch }) {
+    return TagsApi.reapplyRules().then(res => {
+      dispatch('getTags')
+      return res
+    })
   }
 }
 

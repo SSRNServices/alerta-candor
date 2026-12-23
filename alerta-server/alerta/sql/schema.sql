@@ -259,9 +259,12 @@ CREATE TABLE IF NOT EXISTS tag_definitions (
     name TEXT UNIQUE NOT NULL,
     description TEXT DEFAULT '',
     color TEXT DEFAULT '#64748B',
+    match_patterns TEXT[] DEFAULT '{}'::text[],
     created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'utc'),
     updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'utc')
 );
+
+ALTER TABLE tag_definitions ADD COLUMN IF NOT EXISTS match_patterns TEXT[] DEFAULT '{}'::text[];
 
 
 

@@ -121,9 +121,11 @@ class Backend(Database):
                 name TEXT UNIQUE NOT NULL,
                 description TEXT DEFAULT '',
                 color TEXT DEFAULT '#64748B',
+                match_patterns TEXT[] DEFAULT '{}'::text[],
                 created_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'utc'),
                 updated_at TIMESTAMP WITHOUT TIME ZONE DEFAULT (NOW() AT TIME ZONE 'utc')
             );
+            ALTER TABLE tag_definitions ADD COLUMN IF NOT EXISTS match_patterns TEXT[] DEFAULT '{}'::text[];
         """
         try:
             conn.cursor().execute(ddl)
@@ -868,7 +870,7 @@ class Backend(Database):
 
     def get_tag_definitions(self):
         select = """
-            SELECT id, name, description, color, created_at, updated_at
+            SELECT id, name, description, color, COALESCE(match_patterns, '{}'::text[]) AS match_patterns, created_at, updated_at
               FROM tag_definitions
              ORDER BY LOWER(name) ASC
         """
@@ -876,21 +878,26 @@ class Backend(Database):
 
     def get_tag_definition(self, name):
         select = """
-            SELECT id, name, description, color, created_at, updated_at
+            SELECT id, name, description, color, COALESCE(match_patterns, '{}'::text[]) AS match_patterns, created_at, updated_at
               FROM tag_definitions
              WHERE LOWER(name) = LOWER(%(name)s)
         """
         return self._fetchone(select, {'name': name})
 
-    def create_tag_definition(self, name, description='', color='#64748B'):
+    def create_tag_definition(self, name, description='', color='#64748B', match_patterns=None):
         insert = """
-            INSERT INTO tag_definitions (name, description, color, created_at, updated_at)
-            VALUES (%(name)s, %(description)s, %(color)s, NOW() AT TIME ZONE 'utc', NOW() AT TIME ZONE 'utc')
-         RETURNING id, name, description, color, created_at, updated_at
+            INSERT INTO tag_definitions (name, description, color, match_patterns, created_at, updated_at)
+            VALUES (%(name)s, %(description)s, %(color)s, %(match_patterns)s, NOW() AT TIME ZONE 'utc', NOW() AT TIME ZONE 'utc')
+         RETURNING id, name, description, color, COALESCE(match_patterns, '{}'::text[]) AS match_patterns, created_at, updated_at
         """
-        return self._insert(insert, {'name': name, 'description': description, 'color': color})
+        return self._insert(insert, {
+            'name': name,
+            'description': description,
+            'color': color,
+            'match_patterns': list(match_patterns or []),
+        })
 
-    def update_tag_definition(self, old_name, name=None, description=None, color=None):
+    def update_tag_definition(self, old_name, name=None, description=None, color=None, match_patterns=None):
         set_clauses = ["updated_at = NOW() AT TIME ZONE 'utc'"]
         params = {'old_name': old_name}
 
@@ -903,12 +910,15 @@ class Backend(Database):
         if color is not None:
             set_clauses.append('color = %(color)s')
             params['color'] = color
+        if match_patterns is not None:
+            set_clauses.append('match_patterns = %(match_patterns)s')
+            params['match_patterns'] = list(match_patterns)
 
         update = f"""
             UPDATE tag_definitions
                SET {', '.join(set_clauses)}
              WHERE LOWER(name) = LOWER(%(old_name)s)
-         RETURNING id, name, description, color, created_at, updated_at
+         RETURNING id, name, description, color, COALESCE(match_patterns, '{{}}'::text[]) AS match_patterns, created_at, updated_at
         """
         return self._updateone(update, params, returning=True)
 
@@ -943,6 +953,31 @@ class Backend(Database):
         """
         rows = self._updateall(update, {'name': name}, returning=True)
         return len(rows)
+
+    def get_alerts_for_tag_reapply(self):
+        select = """
+            SELECT id, origin, resource, "group", attributes, COALESCE(tags, '{}'::text[]) AS tags
+              FROM alerts
+        """
+        cursor = self.get_db().cursor()
+        self._log(cursor, select, {})
+        cursor.execute(select, {})
+        return cursor.fetchall()
+
+    def append_tags_to_alerts(self, updates):
+        if not updates:
+            return 0
+        sql_update = """
+            UPDATE alerts
+               SET tags = ARRAY(SELECT DISTINCT UNNEST(COALESCE(tags, '{}'::text[]) || %(new_tags)s))
+             WHERE id = %(id)s
+        """
+        conn = self.get_db()
+        cursor = conn.cursor()
+        for alert_id, new_tags in updates:
+            cursor.execute(sql_update, {'id': alert_id, 'new_tags': list(new_tags)})
+        conn.commit()
+        return len(updates)
 
     # BLACKOUTS
 

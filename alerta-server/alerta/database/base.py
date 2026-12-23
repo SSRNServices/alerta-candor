@@ -523,10 +523,10 @@ class Database(Base):
     def get_tag_definition(self, name):
         raise NotImplementedError
 
-    def create_tag_definition(self, name, description='', color='#64748B'):
+    def create_tag_definition(self, name, description='', color='#64748B', match_patterns=None):
         raise NotImplementedError
 
-    def update_tag_definition(self, old_name, name=None, description=None, color=None):
+    def update_tag_definition(self, old_name, name=None, description=None, color=None, match_patterns=None):
         raise NotImplementedError
 
     def rename_tag_on_alerts(self, old_name, new_name):
@@ -536,6 +536,12 @@ class Database(Base):
         raise NotImplementedError
 
     def remove_tag_from_alerts(self, name):
+        raise NotImplementedError
+
+    def get_alerts_for_tag_reapply(self):
+        raise NotImplementedError
+
+    def append_tags_to_alerts(self, updates):
         raise NotImplementedError
 
     # HOUSEKEEPING

@@ -13,7 +13,7 @@
     >
       <v-flex
         xs12
-        md7
+        md4
         class="mb-2 mb-md-0"
       >
         <div style="display: flex; align-items: center;">
@@ -32,19 +32,35 @@
 
       <v-flex
         xs12
-        md5
+        md8
         class="tags-header-actions"
       >
         <v-text-field
           v-model.trim="search"
-          placeholder="Search tags by name or description..."
+          placeholder="Search tags, descriptions, or patterns..."
           prepend-inner-icon="search"
           clearable
           hide-details
           single-line
           outline
-          class="tags-search-input mr-2"
+          class="tags-search-input"
         />
+        <v-btn
+          v-has-perms="'write:alerts'"
+          outline
+          :loading="reapplying"
+          color="#1E3A8A"
+          class="candor-reapply-btn ma-0"
+          @click="reapplyAllRules"
+        >
+          <v-icon
+            left
+            small
+          >
+            mdi-refresh
+          </v-icon>
+          RE-APPLY RULES
+        </v-btn>
         <v-btn
           v-has-perms="'write:alerts'"
           dark
@@ -133,6 +149,26 @@
                 class="grey--text font-italic"
               >
                 No description yet
+              </span>
+            </td>
+            <td class="tags-rules-cell">
+              <template v-if="props.item.matchPatterns && props.item.matchPatterns.length">
+                <v-chip
+                  v-for="pattern in props.item.matchPatterns"
+                  :key="pattern"
+                  small
+                  outline
+                  color="#1E3A8A"
+                  class="pattern-chip ma-0 mr-1 my-1"
+                >
+                  {{ pattern }}
+                </v-chip>
+              </template>
+              <span
+                v-else
+                class="caption grey--text font-italic"
+              >
+                Manual only
               </span>
             </td>
             <td class="text-xs-center">
@@ -268,6 +304,31 @@
               rows="2"
               maxlength="500"
               counter="500"
+            />
+
+            <v-combobox
+              v-model="form.matchPatterns"
+              label="Device / Hostname / IP Match Rules"
+              placeholder="e.g. BIHAR-*, MANGOLPURI-*, 103.18.72.*"
+              hint="Press Enter after each pattern. Wildcards (*) match existing and future devices automatically."
+              persistent-hint
+              chips
+              multiple
+              deletable-chips
+              small-chips
+              outline
+              color="#0284C7"
+              append-icon=""
+              :delimiters="[',']"
+              class="mb-2"
+            />
+
+            <v-checkbox
+              v-model="form.applyToExisting"
+              color="#0284C7"
+              hide-details
+              label="Apply rules to existing alerts now"
+              class="mt-1 mb-3"
             />
 
             <div class="mb-2">
@@ -409,11 +470,14 @@ export default {
     isEditing: false,
     editingOriginalName: '',
     saving: false,
+    reapplying: false,
     formError: '',
     form: {
       name: '',
       description: '',
-      color: '#64748B'
+      color: '#64748B',
+      matchPatterns: [],
+      applyToExisting: true
     },
     deleteDialog: false,
     deleteTarget: null,
@@ -422,10 +486,11 @@ export default {
     deleteError: '',
     colorSwatches: COLOR_SWATCHES,
     headers: [
-      { text: 'Tag', value: 'name', width: '240px' },
+      { text: 'Tag', value: 'name', width: '210px' },
       { text: 'Description', value: 'description' },
-      { text: 'Alerts', value: 'count', align: 'center', width: '110px' },
-      { text: 'Actions', value: 'actions', align: 'right', sortable: false, width: '110px' }
+      { text: 'Device Rules', value: 'matchPatterns', sortable: false },
+      { text: 'Alerts', value: 'count', align: 'center', width: '95px' },
+      { text: 'Actions', value: 'actions', align: 'right', sortable: false, width: '100px' }
     ]
   }),
   computed: {
@@ -443,7 +508,8 @@ export default {
       if (!q) return this.tags
       return this.tags.filter(t =>
         (t.name && t.name.toLowerCase().includes(q)) ||
-        (t.description && t.description.toLowerCase().includes(q))
+        (t.description && t.description.toLowerCase().includes(q)) ||
+        (Array.isArray(t.matchPatterns) && t.matchPatterns.some(p => String(p).toLowerCase().includes(q)))
       )
     },
     refresh() {
@@ -475,7 +541,9 @@ export default {
       this.form = {
         name: '',
         description: '',
-        color: '#64748B'
+        color: '#64748B',
+        matchPatterns: [],
+        applyToExisting: true
       }
       this.dialog = true
     },
@@ -486,13 +554,30 @@ export default {
       this.form = {
         name: tag.name,
         description: tag.description || '',
-        color: (tag.color || '#64748B').toUpperCase()
+        color: (tag.color || '#64748B').toUpperCase(),
+        matchPatterns: Array.isArray(tag.matchPatterns) ? [...tag.matchPatterns] : [],
+        applyToExisting: true
       }
       this.dialog = true
     },
     closeDialog() {
       this.dialog = false
       this.formError = ''
+    },
+    normalizePatterns(patterns) {
+      if (!Array.isArray(patterns)) return []
+      const seen = new Set()
+      const cleaned = []
+      for (const raw of patterns) {
+        const pat = String(raw || '').trim()
+        if (!pat) continue
+        const key = pat.toLowerCase()
+        if (!seen.has(key)) {
+          seen.add(key)
+          cleaned.push(pat)
+        }
+      }
+      return cleaned
     },
     saveTag() {
       const name = (this.form.name || '').trim()
@@ -502,21 +587,28 @@ export default {
       }
       this.saving = true
       this.formError = ''
+      const matchPatterns = this.normalizePatterns(this.form.matchPatterns)
       const payload = {
         name,
         description: (this.form.description || '').trim(),
-        color: (this.form.color || '#64748B').toUpperCase()
+        color: (this.form.color || '#64748B').toUpperCase(),
+        matchPatterns,
+        applyToExisting: !!this.form.applyToExisting
       }
       const action = this.isEditing
         ? this.$store.dispatch('tags/updateTag', [this.editingOriginalName, payload])
         : this.$store.dispatch('tags/createTag', payload)
 
       action
-        .then(() => {
+        .then(res => {
           this.dialog = false
+          const updatedCount = res && typeof res.updatedAlerts === 'number' ? res.updatedAlerts : 0
+          const suffix = updatedCount > 0
+            ? ` (applied to ${updatedCount} existing alert${updatedCount === 1 ? '' : 's'})`
+            : ''
           this.$store.dispatch(
             'notifications/success',
-            this.isEditing ? `Tag '${name}' updated.` : `Tag '${name}' created.`,
+            (this.isEditing ? `Tag '${name}' updated` : `Tag '${name}' created`) + suffix + '.',
             { root: true }
           )
         })
@@ -525,6 +617,34 @@ export default {
         })
         .finally(() => {
           this.saving = false
+        })
+    },
+    reapplyAllRules() {
+      this.reapplying = true
+      this.$store
+        .dispatch('tags/reapplyRules')
+        .then(res => {
+          const count = res && typeof res.updatedAlerts === 'number' ? res.updatedAlerts : 0
+          this.$store.dispatch(
+            'notifications/success',
+            `Updated ${count} existing alerts with matching regional tags.`,
+            { root: true }
+          )
+        })
+        .catch(err => {
+          this.$store.dispatch(
+            'notifications/showSnackbar',
+            {
+              type: 'error',
+              text: this.extractError(err, 'Failed to re-apply tag rules.'),
+              action: 'CLOSE',
+              timeout: 5000
+            },
+            { root: true }
+          )
+        })
+        .finally(() => {
+          this.reapplying = false
         })
     },
     openDeleteDialog(tag) {
@@ -573,13 +693,43 @@ export default {
 
 .tags-header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
 }
 
 .tags-search-input {
+  min-width: 220px;
   max-width: 300px;
+}
+
+.candor-reapply-btn {
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  height: 40px;
+}
+
+.tags-page--dark .candor-reapply-btn {
+  color: #93C5FD !important;
+  border-color: #93C5FD !important;
+}
+
+.tags-rules-cell {
+  max-width: 320px;
+}
+
+.pattern-chip {
+  font-family: SFMono-Regular, Consolas, Liberation Mono, Menlo, monospace;
+  font-size: 11px !important;
+  font-weight: 600;
+  height: 22px !important;
+}
+
+.tags-page--dark .pattern-chip {
+  color: #93C5FD !important;
+  border-color: #60A5FA !important;
 }
 
 .candor-create-btn {

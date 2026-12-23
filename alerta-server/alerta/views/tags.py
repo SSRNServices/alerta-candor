@@ -12,6 +12,7 @@ from alerta.models.enums import Scope
 from alerta.utils.audit import write_audit_trail
 from alerta.utils.format import DateTime
 from alerta.utils.response import jsonp
+from alerta.utils.tag_matcher import invalidate_tag_matcher_cache, reapply_tag_rules
 
 from . import api
 
@@ -52,16 +53,42 @@ def _validate_color(raw_color):
     return color.upper()
 
 
+def _validate_match_patterns(raw_patterns):
+    if raw_patterns is None:
+        return []
+    if not isinstance(raw_patterns, list):
+        raise ApiError("Tag 'matchPatterns' must be a list of strings", 400)
+    cleaned = []
+    seen = set()
+    for item in raw_patterns:
+        if not isinstance(item, str):
+            raise ApiError("Each entry in 'matchPatterns' must be a string", 400)
+        pat = item.strip()
+        if not pat:
+            continue
+        if len(pat) > 120:
+            raise ApiError("Each pattern in 'matchPatterns' must be 120 characters or fewer", 400)
+        key = pat.lower()
+        if key not in seen:
+            seen.add(key)
+            cleaned.append(pat)
+    if len(cleaned) > 200:
+        raise ApiError("A tag can have at most 200 match patterns", 400)
+    return cleaned
+
+
 def _serialize_tag(row, count=0):
     if not row:
         return None
     updated_at = getattr(row, 'updated_at', None)
     created_at = getattr(row, 'created_at', None)
+    patterns = list(getattr(row, 'match_patterns', None) or [])
     return {
         'id': str(row.id) if getattr(row, 'id', None) else None,
         'name': row.name,
         'description': row.description or '',
         'color': row.color or DEFAULT_TAG_COLOR,
+        'matchPatterns': patterns,
         'count': int(count or 0),
         'managed': True,
         'createdAt': DateTime.iso8601(created_at) if created_at else None,
@@ -108,6 +135,7 @@ def list_managed_tags():
             'name': canonical_names[key],
             'description': '',
             'color': DEFAULT_TAG_COLOR,
+            'matchPatterns': [],
             'count': int(count),
             'managed': False,
             'createdAt': None,
@@ -116,6 +144,26 @@ def list_managed_tags():
 
     merged.sort(key=lambda t: (t['name'] or '').lower())
     return jsonify(status='ok', tags=merged, total=len(merged))
+
+
+@api.route('/tags/reapply', methods=['OPTIONS', 'POST'])
+@cross_origin()
+@permission(Scope.write_alerts)
+@jsonp
+def reapply_managed_tag_rules():
+    updated_alerts = reapply_tag_rules()
+    write_audit_trail.send(
+        current_app._get_current_object(),
+        event='tags-reapplied',
+        message=f'Re-applied tag match rules across existing alerts ({updated_alerts} updated)',
+        user=getattr(g, 'login', None) or 'unknown',
+        customers=getattr(g, 'customers', []),
+        scopes=getattr(g, 'scopes', []),
+        resource_id='tags',
+        type='tag',
+        request=request,
+    )
+    return jsonify(status='ok', updatedAlerts=updated_alerts)
 
 
 @api.route('/tag', methods=['OPTIONS', 'POST'])
@@ -131,12 +179,25 @@ def create_managed_tag():
     name = _validate_name(data.get('name'))
     description = _validate_description(data.get('description', ''))
     color = _validate_color(data.get('color', DEFAULT_TAG_COLOR))
+    match_patterns = _validate_match_patterns(data.get('matchPatterns', []))
+    apply_to_existing = bool(data.get('applyToExisting', True))
 
     existing = db.get_tag_definition(name)
     if existing:
         raise ApiError(f"Tag '{existing.name}' already exists", 409)
 
-    row = db.create_tag_definition(name=name, description=description, color=color)
+    row = db.create_tag_definition(
+        name=name,
+        description=description,
+        color=color,
+        match_patterns=match_patterns,
+    )
+    invalidate_tag_matcher_cache()
+
+    updated_alerts = 0
+    if apply_to_existing and match_patterns:
+        updated_alerts = reapply_tag_rules(only_tag_name=row.name)
+
     counts, _ = _get_live_tag_counts()
 
     write_audit_trail.send(
@@ -151,7 +212,11 @@ def create_managed_tag():
         request=request,
     )
 
-    return jsonify(status='ok', tag=_serialize_tag(row, count=counts.get(name.lower(), 0))), 201
+    return jsonify(
+        status='ok',
+        tag=_serialize_tag(row, count=counts.get(name.lower(), 0)),
+        updatedAlerts=updated_alerts,
+    ), 201
 
 
 @api.route('/tag/<path:tag_name>', methods=['OPTIONS', 'PUT'])
@@ -172,6 +237,11 @@ def update_managed_tag(tag_name):
     new_name = _validate_name(data['name']) if 'name' in data else (existing.name if existing else old_name)
     description = _validate_description(data['description']) if 'description' in data else (existing.description if existing else '')
     color = _validate_color(data['color']) if 'color' in data else (existing.color if existing else DEFAULT_TAG_COLOR)
+    if 'matchPatterns' in data:
+        match_patterns = _validate_match_patterns(data['matchPatterns'])
+    else:
+        match_patterns = list(getattr(existing, 'match_patterns', None) or []) if existing else []
+    apply_to_existing = bool(data.get('applyToExisting', True))
 
     if new_name.lower() != old_name.lower():
         conflict = db.get_tag_definition(new_name)
@@ -186,14 +256,26 @@ def update_managed_tag(tag_name):
             name=new_name,
             description=description,
             color=color,
+            match_patterns=match_patterns,
         )
         if new_name != source_name:
             alerts_renamed = db.rename_tag_on_alerts(source_name, new_name)
     else:
         # Upsert metadata for an auto-discovered tag arriving from alerts
-        row = db.create_tag_definition(name=new_name, description=description, color=color)
+        row = db.create_tag_definition(
+            name=new_name,
+            description=description,
+            color=color,
+            match_patterns=match_patterns,
+        )
         if new_name != old_name:
             alerts_renamed = db.rename_tag_on_alerts(old_name, new_name)
+
+    invalidate_tag_matcher_cache()
+
+    updated_alerts = 0
+    if apply_to_existing and match_patterns:
+        updated_alerts = reapply_tag_rules(only_tag_name=row.name)
 
     counts, _ = _get_live_tag_counts()
 
@@ -213,6 +295,7 @@ def update_managed_tag(tag_name):
         status='ok',
         tag=_serialize_tag(row, count=counts.get(new_name.lower(), 0)),
         alertsUpdated=alerts_renamed,
+        updatedAlerts=updated_alerts,
     )
 
 
@@ -236,6 +319,8 @@ def delete_managed_tag(tag_name):
 
     if not deleted and not alerts_updated:
         raise ApiError(f"Tag '{target_name}' not found", 404)
+
+    invalidate_tag_matcher_cache()
 
     write_audit_trail.send(
         current_app._get_current_object(),

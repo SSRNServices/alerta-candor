@@ -65,6 +65,12 @@ def process_alert(alert: Alert) -> Alert:
             raise SyntaxError(f"Plugin '{plugin.name}' pre-receive hook did not return modified alert")
 
     from alerta.utils.plugin import telegram_process_alert_context
+    from alerta.utils.tag_matcher import apply_tag_rules_to_alert
+
+    try:
+        apply_tag_rules_to_alert(alert)
+    except Exception as e:
+        logging.error(f'Error while applying automatic tag match rules: {str(e)}')
 
     with telegram_process_alert_context():
         try:
