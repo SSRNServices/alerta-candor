@@ -330,13 +330,14 @@
                 Severity Bars
               </button>
             </template>
-            <v-chart
-              ref="volumeChart"
-              :option="volumeOption"
-              autoresize
-              class="noc-chart-canvas"
-              style="height: 300px"
-            />
+            <div class="noc-chart-box noc-chart-box--300">
+              <v-chart
+                ref="volumeChart"
+                :option="volumeOption"
+                :autoresize="true"
+                class="noc-chart-canvas"
+              />
+            </div>
           </chart-card>
         </div>
 
@@ -352,14 +353,15 @@
             show-png
             @export-png="exportChart('envChart', 'environment-breakdown.png')"
           >
-            <v-chart
-              ref="envChart"
-              :option="envDonutOption"
-              autoresize
-              class="noc-chart-canvas"
-              style="height: 300px"
-              @click="onEnvDonutClick"
-            />
+            <div class="noc-chart-box noc-chart-box--300">
+              <v-chart
+                ref="envChart"
+                :option="envDonutOption"
+                :autoresize="true"
+                class="noc-chart-canvas"
+                @click="onEnvDonutClick"
+              />
+            </div>
           </chart-card>
         </div>
       </div>
@@ -379,13 +381,14 @@
             @export-csv="exportDelayCsv"
             @export-png="exportChart('delayTrendChart', 'delay-latency-trend.png')"
           >
-            <v-chart
-              ref="delayTrendChart"
-              :option="delayTrendOption"
-              autoresize
-              class="noc-chart-canvas"
-              style="height: 270px"
-            />
+            <div class="noc-chart-box noc-chart-box--290">
+              <v-chart
+                ref="delayTrendChart"
+                :option="delayTrendOption"
+                :autoresize="true"
+                class="noc-chart-canvas"
+              />
+            </div>
           </chart-card>
         </div>
 
@@ -421,13 +424,14 @@
                 </button>
               </div>
             </template>
-            <v-chart
-              ref="distChart"
-              :option="distributionOption"
-              autoresize
-              class="noc-chart-canvas"
-              style="height: 270px"
-            />
+            <div class="noc-chart-box noc-chart-box--290">
+              <v-chart
+                ref="distChart"
+                :option="distributionOption"
+                :autoresize="true"
+                class="noc-chart-canvas"
+              />
+            </div>
           </chart-card>
         </div>
       </div>
@@ -448,14 +452,15 @@
             @export-csv="exportRegionalCsv"
             @export-png="exportChart('regionalChart', 'regional-outages.png')"
           >
-            <v-chart
-              ref="regionalChart"
-              :option="regionalOption"
-              autoresize
-              class="noc-chart-canvas"
-              style="height: 270px"
-              @click="onRegionalClick"
-            />
+            <div class="noc-chart-box noc-chart-box--290">
+              <v-chart
+                ref="regionalChart"
+                :option="regionalOption"
+                :autoresize="true"
+                class="noc-chart-canvas"
+                @click="onRegionalClick"
+              />
+            </div>
           </chart-card>
         </div>
 
@@ -491,13 +496,14 @@
                 </button>
               </div>
             </template>
-            <v-chart
-              ref="eventChart"
-              :option="eventDistributionOption"
-              autoresize
-              class="noc-chart-canvas"
-              style="height: 270px"
-            />
+            <div class="noc-chart-box noc-chart-box--290">
+              <v-chart
+                ref="eventChart"
+                :option="eventDistributionOption"
+                :autoresize="true"
+                class="noc-chart-canvas"
+              />
+            </div>
           </chart-card>
         </div>
       </div>
@@ -518,14 +524,15 @@
             @export-csv="exportFlappingCsv"
             @export-png="exportChart('flappingChart', 'top-flapping.png')"
           >
-            <v-chart
-              ref="flappingChart"
-              :option="flappingOption"
-              autoresize
-              class="noc-chart-canvas"
-              style="height: 290px"
-              @click="onFlappingClick"
-            />
+            <div class="noc-chart-box noc-chart-box--290">
+              <v-chart
+                ref="flappingChart"
+                :option="flappingOption"
+                :autoresize="true"
+                class="noc-chart-canvas"
+                @click="onFlappingClick"
+              />
+            </div>
           </chart-card>
         </div>
 
@@ -544,14 +551,15 @@
             @export-csv="exportLongestCsv"
             @export-png="exportChart('longestChart', 'longest-outages.png')"
           >
-            <v-chart
-              ref="longestChart"
-              :option="longestOption"
-              autoresize
-              class="noc-chart-canvas"
-              style="height: 290px"
-              @click="onLongestClick"
-            />
+            <div class="noc-chart-box noc-chart-box--290">
+              <v-chart
+                ref="longestChart"
+                :option="longestOption"
+                :autoresize="true"
+                class="noc-chart-canvas"
+                @click="onLongestClick"
+              />
+            </div>
           </chart-card>
         </div>
       </div>
@@ -564,19 +572,20 @@
             subtitle="Day-of-week × hour-of-day alert distribution in Asia/Kolkata shift time"
             :height="310"
             :loading="initialLoading"
-            :empty="outageHeatmap.length === 0"
+            :empty="!hasHeatmapData"
             empty-text="No shift density data in selected window"
             empty-icon="mdi-grid"
             show-png
             @export-png="exportChart('heatmapChart', 'outage-heatmap-ist.png')"
           >
-            <v-chart
-              ref="heatmapChart"
-              :option="heatmapOption"
-              autoresize
-              class="noc-chart-canvas"
-              style="height: 300px"
-            />
+            <div class="noc-chart-box noc-chart-box--300">
+              <v-chart
+                ref="heatmapChart"
+                :option="heatmapOption"
+                :autoresize="true"
+                class="noc-chart-canvas"
+              />
+            </div>
           </chart-card>
         </div>
 
@@ -609,15 +618,18 @@
             <div class="noc-pipeline-layout">
               <!-- Incident Assignee Stacked Bar -->
               <div class="noc-pipeline-chart-wrap">
-                <v-chart
+                <div
                   v-if="incidentsByAssignee.length > 0"
-                  ref="incidentChart"
-                  :option="incidentOption"
-                  autoresize
-                  class="noc-chart-canvas"
-                  style="height: 145px"
-                  @click="$router.push('/incidents')"
-                />
+                  class="noc-chart-box noc-chart-box--145"
+                >
+                  <v-chart
+                    ref="incidentChart"
+                    :option="incidentOption"
+                    :autoresize="true"
+                    class="noc-chart-canvas"
+                    @click="$router.push('/incidents')"
+                  />
+                </div>
                 <div
                   v-else
                   class="noc-inline-empty"
@@ -969,8 +981,14 @@ export default Vue.extend({
     hasVolumeData(): boolean {
       return (
         this.volumeTrend.opened.some((v: number) => v > 0) ||
-        this.volumeTrend.closed.some((v: number) => v > 0)
+        this.volumeTrend.closed.some((v: number) => v > 0) ||
+        Object.values(this.volumeTrend.bySeverity || {}).some(
+          (arr: any) => Array.isArray(arr) && arr.some((v: number) => v > 0)
+        )
       )
+    },
+    hasHeatmapData(): boolean {
+      return this.outageHeatmap.some((cell: any) => Array.isArray(cell) && Number(cell[2] || 0) > 0)
     },
     hasDelayTrendData(): boolean {
       const dt = this.metrics.delayAnalytics.delayTrend
@@ -1048,7 +1066,7 @@ export default Vue.extend({
       )
 
       return {
-        grid: {left: 40, right: 16, top: 32, bottom: 54},
+        grid: {left: 16, right: 20, top: 36, bottom: 56, containLabel: true},
         legend: {
           top: 0,
           right: 0,
@@ -1201,7 +1219,7 @@ export default Vue.extend({
       const dt = this.metrics.delayAnalytics.delayTrend
       const labels = dt.timestamps.map((t: string) => formatBucketLabel(t, this.selectedRange))
       return {
-        grid: {left: 44, right: 44, top: 34, bottom: 28},
+        grid: {left: 16, right: 20, top: 36, bottom: 32, containLabel: true},
         legend: {
           top: 0,
           right: 0,
@@ -1279,7 +1297,7 @@ export default Vue.extend({
       if (this.distTab === 'polling') {
         const buckets = this.metrics.delayAnalytics.pollingDelayBuckets
         return {
-          grid: {left: 40, right: 16, top: 20, bottom: 28},
+          grid: {left: 16, right: 20, top: 24, bottom: 32, containLabel: true},
           tooltip: {
             ...TOOLTIP_BASE,
             trigger: 'axis',
@@ -1333,7 +1351,7 @@ export default Vue.extend({
       const res = this.metrics.delayAnalytics.resolutionBuckets
       const envNames = Object.keys(res.byEnvironment)
       return {
-        grid: {left: 56, right: 20, top: 32, bottom: 26},
+        grid: {left: 16, right: 24, top: 36, bottom: 28, containLabel: true},
         legend: {
           top: 0,
           right: 0,
@@ -1376,7 +1394,7 @@ export default Vue.extend({
     regionalOption(): object {
       const items = [...this.regionalBreakdown].slice(0, 10)
       return {
-        grid: {left: 110, right: 24, top: 30, bottom: 24},
+        grid: {left: 16, right: 28, top: 36, bottom: 28, containLabel: true},
         legend: {
           top: 0,
           right: 0,
@@ -1467,7 +1485,7 @@ export default Vue.extend({
         '#94A3B8'
       ]
       return {
-        grid: {left: 118, right: 34, top: 12, bottom: 22},
+        grid: {left: 16, right: 40, top: 16, bottom: 24, containLabel: true},
         tooltip: {
           ...TOOLTIP_BASE,
           trigger: 'axis',
@@ -1520,7 +1538,7 @@ export default Vue.extend({
     flappingOption(): object {
       const items = [...this.topFlapping]
       return {
-        grid: {left: 150, right: 44, top: 12, bottom: 24},
+        grid: {left: 16, right: 48, top: 16, bottom: 28, containLabel: true},
         tooltip: {
           ...TOOLTIP_BASE,
           trigger: 'axis',
@@ -1597,7 +1615,7 @@ export default Vue.extend({
     longestOption(): object {
       const items = [...this.topLongestOutages]
       return {
-        grid: {left: 150, right: 64, top: 12, bottom: 24},
+        grid: {left: 16, right: 64, top: 16, bottom: 28, containLabel: true},
         tooltip: {
           ...TOOLTIP_BASE,
           trigger: 'axis',
@@ -1676,7 +1694,7 @@ export default Vue.extend({
         }
       }
       return {
-        grid: {left: 40, right: 16, top: 10, bottom: 52},
+        grid: {left: 12, right: 16, top: 12, bottom: 58, containLabel: true},
         tooltip: {
           ...TOOLTIP_BASE,
           position: 'top',
@@ -1746,7 +1764,7 @@ export default Vue.extend({
     incidentOption(): object {
       const items = [...this.incidentsByAssignee].slice(0, 6)
       return {
-        grid: {left: 96, right: 20, top: 22, bottom: 18},
+        grid: {left: 12, right: 24, top: 24, bottom: 20, containLabel: true},
         legend: {
           top: 0,
           right: 0,
@@ -2171,32 +2189,44 @@ export default Vue.extend({
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 8px;
+  gap: 8px 10px;
+  min-width: 0;
 }
 
 .noc-segmented {
   display: inline-flex;
+  flex-wrap: nowrap;
+  flex-shrink: 0;
   background: #FFFFFF;
   border: 1px solid #E2E8F0;
   border-radius: 6px;
-  overflow: hidden;
 }
 
 .noc-seg-btn {
   background: transparent;
   border: none;
   border-right: 1px solid #E2E8F0;
-  padding: 5px 10px;
+  padding: 5px 11px;
   font-size: 11.5px;
   font-weight: 500;
+  line-height: 1.25;
   color: #475569;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
+  box-sizing: border-box;
   transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.noc-seg-btn:first-child {
+  border-top-left-radius: 5px;
+  border-bottom-left-radius: 5px;
 }
 
 .noc-seg-btn:last-child {
   border-right: none;
+  border-top-right-radius: 5px;
+  border-bottom-right-radius: 5px;
 }
 
 .noc-seg-btn:hover {
@@ -2221,9 +2251,11 @@ export default Vue.extend({
   padding: 5px 10px;
   font-size: 11.5px;
   font-weight: 500;
+  line-height: 1.25;
   color: #334155;
-  height: 29px;
-  min-width: 132px;
+  height: 30px;
+  min-width: 140px;
+  flex-shrink: 0;
   cursor: pointer;
   outline: none;
 }
@@ -2236,6 +2268,7 @@ export default Vue.extend({
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-shrink: 0;
 }
 
 .noc-auto-toggle {
@@ -2462,9 +2495,53 @@ export default Vue.extend({
   }
 }
 
-.noc-chart-canvas {
+.noc-chart-box {
+  position: relative;
   width: 100%;
-  display: block;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.noc-chart-box--300 {
+  height: 300px;
+  min-height: 300px;
+}
+
+.noc-chart-box--290 {
+  height: 290px;
+  min-height: 290px;
+}
+
+.noc-chart-box--145 {
+  height: 145px;
+  min-height: 145px;
+}
+
+.noc-chart-canvas {
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 1 auto !important;
+}
+
+.noc-chart-box >>> x-vue-echarts {
+  width: 100% !important;
+  height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
+}
+
+.noc-chart-box >>> .vue-echarts-inner {
+  width: 100% !important;
+  height: 100% !important;
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  min-height: 0 !important;
 }
 
 /* Card Header Mini Controls */

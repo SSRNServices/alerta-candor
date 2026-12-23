@@ -41,7 +41,7 @@
         <v-chart
           v-if="hasSparkline"
           :option="sparkOption"
-          autoresize
+          :autoresize="true"
           class="kpi-spark-chart"
         />
         <div
@@ -288,15 +288,36 @@ export default Vue.extend({
 }
 
 .kpi-card__spark {
-  height: 40px;
+  height: 36px;
+  min-height: 36px;
   width: 100%;
   display: flex;
-  align-items: center;
+  flex-direction: column;
+  align-items: stretch;
+  position: relative;
 }
 
 .kpi-spark-chart {
-  width: 100%;
-  height: 40px;
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.kpi-card__spark >>> x-vue-echarts {
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.kpi-card__spark >>> .vue-echarts-inner {
+  width: 100% !important;
+  height: 36px !important;
+  min-height: 36px !important;
+  flex: 1 1 auto !important;
 }
 
 .kpi-spark-empty {

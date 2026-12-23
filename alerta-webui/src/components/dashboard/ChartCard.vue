@@ -114,19 +114,22 @@ export default Vue.extend({
   display: flex;
   flex-direction: column;
   min-width: 0;
-  overflow: hidden;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .noc-card__header {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 12px;
+  gap: 8px 12px;
   padding: 12px 16px;
   border-bottom: 1px solid #F1F5F9;
 }
 
 .noc-card__titles {
+  flex: 1 1 180px;
   min-width: 0;
 }
 
@@ -135,20 +138,25 @@ export default Vue.extend({
   font-size: 13.5px;
   font-weight: 600;
   color: #0F172A;
-  line-height: 1.3;
+  line-height: 1.35;
   letter-spacing: -0.01em;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .noc-card__subtitle {
   margin: 2px 0 0;
   font-size: 11.5px;
   color: #64748B;
-  line-height: 1.3;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: break-word;
 }
 
 .noc-card__actions {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 6px;
   flex-shrink: 0;
 }

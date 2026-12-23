@@ -1,6 +1,14 @@
 import {use} from 'echarts/core'
 import {CanvasRenderer} from 'echarts/renderers'
-import {LineChart, BarChart, PieChart, HeatmapChart, ScatterChart} from 'echarts/charts'
+import {
+  LineChart,
+  BarChart,
+  PieChart,
+  SunburstChart,
+  HeatmapChart,
+  ScatterChart,
+  EffectScatterChart
+} from 'echarts/charts'
 import {
   TitleComponent,
   TooltipComponent,
@@ -18,8 +26,10 @@ use([
   LineChart,
   BarChart,
   PieChart,
+  SunburstChart,
   HeatmapChart,
   ScatterChart,
+  EffectScatterChart,
   TitleComponent,
   TooltipComponent,
   LegendComponent,

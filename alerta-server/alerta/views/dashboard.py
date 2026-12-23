@@ -115,8 +115,11 @@ def _build_alert_filter_sql(
         clauses.append(f'{prefix}environment = %(env)s')
         params['env'] = env
     if tag:
-        clauses.append(f'%(tag)s = ANY(COALESCE({prefix}tags, ARRAY[]::text[]))')
-        params['tag'] = tag
+        if tag == 'Untagged':
+            clauses.append(f"COALESCE(array_length({prefix}tags, 1), 0) = 0")
+        else:
+            clauses.append(f'%(tag)s = ANY(COALESCE({prefix}tags, ARRAY[]::text[]))')
+            params['tag'] = tag
     if customers:
         clauses.append(f'{prefix}customer = ANY(%(customers)s)')
         params['customers'] = customers
@@ -222,12 +225,17 @@ def dashboard_metrics():
         cursor,
         """
         SELECT tag_name, COUNT(*) AS cnt
-        FROM (
-            SELECT unnest(COALESCE(tags, ARRAY[]::text[])) AS tag_name
-            FROM alerts
-            WHERE create_time >= %(window_floor)s
-        ) t
-        WHERE tag_name IS NOT NULL AND TRIM(tag_name) <> ''
+        FROM alerts a
+        LEFT JOIN LATERAL unnest(
+            CASE WHEN COALESCE(array_length(a.tags, 1), 0) > 0 THEN a.tags ELSE ARRAY[]::text[] END
+        ) AS tag_name ON TRUE
+        WHERE tag_name IS NOT NULL
+          AND TRIM(tag_name) <> ''
+          AND (
+              a.status IN ('open', 'ack', 'assign')
+              OR a.create_time >= %(window_floor)s
+              OR a.last_receive_time >= %(window_floor)s
+          )
         GROUP BY tag_name
         ORDER BY cnt DESC, tag_name ASC
         LIMIT 50
@@ -292,6 +300,7 @@ def dashboard_metrics():
     prev_polling_sec = _to_float(polling_row.prev_avg_sec if polling_row else 0.0, 1)
 
     # MTTA: create_time -> first 'ack' entry in history[] composite array
+    # NOTE: alerts.history is composite type history[], NOT jsonb.
     mtta_row = _fetch_one(
         cursor,
         f"""
@@ -301,10 +310,9 @@ def dashboard_metrics():
                 a.create_time,
                 MIN(h.update_time) AS first_ack_time
             FROM alerts a
-            CROSS JOIN LATERAL unnest(COALESCE(a.history, ARRAY[]::history[])) AS h
+            LEFT JOIN LATERAL unnest(COALESCE(a.history, ARRAY[]::history[])) AS h ON TRUE
             WHERE a.create_time IS NOT NULL
-              AND a.create_time >= %(prev_start)s
-              AND a.create_time <= %(end)s
+              AND (a.create_time >= %(prev_start)s AND a.create_time <= %(end)s)
               AND (h.status = 'ack' OR h.type = 'ack')
               AND h.update_time IS NOT NULL
               AND h.update_time >= a.create_time
@@ -334,9 +342,7 @@ def dashboard_metrics():
                 a.id,
                 a.create_time,
                 COALESCE(
-                    (
-                        SELECT MIN(h.update_time)
-                        FROM unnest(COALESCE(a.history, ARRAY[]::history[])) AS h
+                    MIN(h.update_time) FILTER (
                         WHERE (h.status = 'closed' OR h.type = 'close')
                           AND h.update_time IS NOT NULL
                           AND h.update_time >= a.create_time
@@ -345,9 +351,11 @@ def dashboard_metrics():
                     a.update_time
                 ) AS resolved_time
             FROM alerts a
+            LEFT JOIN LATERAL unnest(COALESCE(a.history, ARRAY[]::history[])) AS h ON TRUE
             WHERE a.status = 'closed'
               AND a.create_time IS NOT NULL
               {filter_sql}
+            GROUP BY a.id, a.create_time, a.last_receive_time, a.update_time
         )
         SELECT
             ROUND(AVG(EXTRACT(EPOCH FROM (resolved_time - create_time)) / 60.0) FILTER (
@@ -378,7 +386,7 @@ def dashboard_metrics():
             "EXISTS (SELECT 1 FROM alerts al WHERE al.incident_id = i.id AND al.environment = %(env)s)"
         )
         inc_params['env'] = env
-    if tag:
+    if tag and tag != 'Untagged':
         inc_clauses.append(
             "(%(tag)s = ANY(COALESCE(i.tags, ARRAY[]::text[])) "
             "OR EXISTS (SELECT 1 FROM alerts al WHERE al.incident_id = i.id AND %(tag)s = ANY(COALESCE(al.tags, ARRAY[]::text[]))))"
@@ -406,7 +414,7 @@ def dashboard_metrics():
     active_incidents = _to_int(inc_kpi_row.active_count if inc_kpi_row else 0)
     prev_active_incidents = _to_int(inc_kpi_row.prev_active_count if inc_kpi_row else 0)
 
-    # ── 2. Volume Trend & Delay Trend (Time-Series Buckets) ──────────────────
+    # ── 2. Volume Trend & Delay Trend (Continuous generate_series Buckets) ───
     opened_series = [0] * n_buckets
     closed_series = [0] * n_buckets
     sev_series = {
@@ -422,120 +430,139 @@ def dashboard_metrics():
     active_outages_spark = [0] * n_buckets
     active_incidents_spark = [0] * n_buckets
 
-    opened_bucket_expr = _bucket_expr('a.create_time')
-    opened_rows = _fetch_all(
-        cursor,
-        f"""
-        SELECT
-            {opened_bucket_expr} AS bucket,
-            COUNT(*) AS total,
-            COUNT(*) FILTER (WHERE a.severity = 'critical') AS critical,
-            COUNT(*) FILTER (WHERE a.severity = 'major') AS major,
-            COUNT(*) FILTER (WHERE a.severity = 'warning') AS warning,
-            COUNT(*) FILTER (WHERE a.severity = 'minor') AS minor,
-            COUNT(*) FILTER (WHERE a.severity IN ('normal', 'cleared', 'ok', 'informational')) AS normal,
-            ROUND(AVG(EXTRACT(EPOCH FROM (a.receive_time - a.create_time))) FILTER (
-                WHERE a.receive_time IS NOT NULL AND a.receive_time >= a.create_time
-            )::numeric, 1) AS avg_poll_sec
-        FROM alerts a
-        WHERE a.create_time >= %(start)s
-          AND a.create_time <= %(end)s
-          {filter_sql}
-        GROUP BY bucket
-        ORDER BY bucket
-        """,
-        params,
-    )
-    for r in opened_rows:
-        idx = bucket_index.get(r.bucket)
-        if idx is not None:
-            opened_series[idx] = _to_int(r.total)
-            sev_series['critical'][idx] = _to_int(r.critical)
-            sev_series['major'][idx] = _to_int(r.major)
-            sev_series['warning'][idx] = _to_int(r.warning)
-            sev_series['minor'][idx] = _to_int(r.minor)
-            sev_series['normal'][idx] = _to_int(r.normal)
-            polling_spark[idx] = _to_float(r.avg_poll_sec, 1)
-
-    closed_bucket_expr = _bucket_expr('resolved_time')
-    closed_rows = _fetch_all(
-        cursor,
-        f"""
-        WITH closed_alerts AS (
-            SELECT
-                a.id,
-                a.create_time,
-                COALESCE(
-                    (
-                        SELECT MIN(h.update_time)
-                        FROM unnest(COALESCE(a.history, ARRAY[]::history[])) AS h
-                        WHERE (h.status = 'closed' OR h.type = 'close')
-                          AND h.update_time IS NOT NULL
-                          AND h.update_time >= a.create_time
-                    ),
-                    a.last_receive_time,
-                    a.update_time
-                ) AS resolved_time
-            FROM alerts a
-            WHERE a.status = 'closed'
-              AND a.create_time IS NOT NULL
-              {filter_sql}
-        )
-        SELECT
-            {closed_bucket_expr} AS bucket,
-            COUNT(*) AS closed_cnt,
-            ROUND(AVG(EXTRACT(EPOCH FROM (resolved_time - create_time)) / 60.0) FILTER (
-                WHERE resolved_time >= create_time
-            )::numeric, 1) AS avg_mttr_min
-        FROM closed_alerts
-        WHERE resolved_time >= %(start)s
-          AND resolved_time <= %(end)s
-        GROUP BY bucket
-        ORDER BY bucket
-        """,
-        params,
-    )
-    for r in closed_rows:
-        idx = bucket_index.get(r.bucket)
-        if idx is not None:
-            closed_series[idx] = _to_int(r.closed_cnt)
-            mttr_spark[idx] = _to_float(r.avg_mttr_min, 1)
-
-    mtta_bucket_expr = _bucket_expr('create_time')
-    mtta_rows = _fetch_all(
-        cursor,
-        f"""
-        WITH ack_times AS (
-            SELECT
-                a.id,
-                a.create_time,
-                MIN(h.update_time) AS first_ack_time
-            FROM alerts a
-            CROSS JOIN LATERAL unnest(COALESCE(a.history, ARRAY[]::history[])) AS h
-            WHERE a.create_time >= %(start)s
-              AND a.create_time <= %(end)s
-              AND (h.status = 'ack' OR h.type = 'ack')
-              AND h.update_time IS NOT NULL
-              AND h.update_time >= a.create_time
-              {filter_sql}
-            GROUP BY a.id, a.create_time
-        )
-        SELECT
-            {mtta_bucket_expr} AS bucket,
-            ROUND(AVG(EXTRACT(EPOCH FROM (first_ack_time - create_time)) / 60.0)::numeric, 1) AS avg_mtta_min
-        FROM ack_times
-        GROUP BY bucket
-        ORDER BY bucket
-        """,
-        params,
-    )
-    for r in mtta_rows:
-        idx = bucket_index.get(r.bucket)
-        if idx is not None:
-            mtta_spark[idx] = _to_float(r.avg_mtta_min, 1)
-
-    # Sparklines for active outages and active incidents (bucket-end snapshots)
     if buckets:
+        opened_bucket_expr = _bucket_expr('a.create_time')
+        opened_rows = _fetch_all(
+            cursor,
+            f"""
+            WITH series AS (
+                SELECT generate_series(
+                    %(first_bucket)s::timestamp,
+                    %(last_bucket)s::timestamp,
+                    make_interval(secs => %(bucket_sec)s)
+                ) AS bucket
+            ),
+            agg AS (
+                SELECT
+                    {opened_bucket_expr} AS bucket,
+                    COUNT(*) AS total,
+                    COUNT(*) FILTER (WHERE a.severity = 'critical') AS critical,
+                    COUNT(*) FILTER (WHERE a.severity = 'major') AS major,
+                    COUNT(*) FILTER (WHERE a.severity = 'warning') AS warning,
+                    COUNT(*) FILTER (WHERE a.severity = 'minor') AS minor,
+                    COUNT(*) FILTER (WHERE a.severity IN ('normal', 'cleared', 'ok', 'informational')) AS normal,
+                    ROUND(AVG(EXTRACT(EPOCH FROM (a.receive_time - a.create_time))) FILTER (
+                        WHERE a.receive_time IS NOT NULL AND a.receive_time >= a.create_time
+                    )::numeric, 1) AS avg_poll_sec
+                FROM alerts a
+                WHERE a.create_time >= %(start)s
+                  AND a.create_time <= %(end)s
+                  {filter_sql}
+                GROUP BY bucket
+            )
+            SELECT
+                s.bucket,
+                COALESCE(agg.total, 0) AS total,
+                COALESCE(agg.critical, 0) AS critical,
+                COALESCE(agg.major, 0) AS major,
+                COALESCE(agg.warning, 0) AS warning,
+                COALESCE(agg.minor, 0) AS minor,
+                COALESCE(agg.normal, 0) AS normal,
+                COALESCE(agg.avg_poll_sec, 0) AS avg_poll_sec
+            FROM series s
+            LEFT JOIN agg ON agg.bucket = s.bucket
+            ORDER BY s.bucket
+            """,
+            {**params, 'first_bucket': buckets[0], 'last_bucket': buckets[-1]},
+        )
+        for r in opened_rows:
+            idx = bucket_index.get(r.bucket)
+            if idx is not None:
+                opened_series[idx] = _to_int(r.total)
+                sev_series['critical'][idx] = _to_int(r.critical)
+                sev_series['major'][idx] = _to_int(r.major)
+                sev_series['warning'][idx] = _to_int(r.warning)
+                sev_series['minor'][idx] = _to_int(r.minor)
+                sev_series['normal'][idx] = _to_int(r.normal)
+                polling_spark[idx] = _to_float(r.avg_poll_sec, 1)
+
+        closed_bucket_expr = _bucket_expr('resolved_time')
+        closed_rows = _fetch_all(
+            cursor,
+            f"""
+            WITH closed_alerts AS (
+                SELECT
+                    a.id,
+                    a.create_time,
+                    COALESCE(
+                        MIN(h.update_time) FILTER (
+                            WHERE (h.status = 'closed' OR h.type = 'close')
+                              AND h.update_time IS NOT NULL
+                              AND h.update_time >= a.create_time
+                        ),
+                        a.last_receive_time,
+                        a.update_time
+                    ) AS resolved_time
+                FROM alerts a
+                LEFT JOIN LATERAL unnest(COALESCE(a.history, ARRAY[]::history[])) AS h ON TRUE
+                WHERE a.status = 'closed'
+                  AND a.create_time IS NOT NULL
+                  {filter_sql}
+                GROUP BY a.id, a.create_time, a.last_receive_time, a.update_time
+            )
+            SELECT
+                {closed_bucket_expr} AS bucket,
+                COUNT(*) AS closed_cnt,
+                ROUND(AVG(EXTRACT(EPOCH FROM (resolved_time - create_time)) / 60.0) FILTER (
+                    WHERE resolved_time >= create_time
+                )::numeric, 1) AS avg_mttr_min
+            FROM closed_alerts
+            WHERE resolved_time >= %(start)s
+              AND resolved_time <= %(end)s
+            GROUP BY bucket
+            ORDER BY bucket
+            """,
+            params,
+        )
+        for r in closed_rows:
+            idx = bucket_index.get(r.bucket)
+            if idx is not None:
+                closed_series[idx] = _to_int(r.closed_cnt)
+                mttr_spark[idx] = _to_float(r.avg_mttr_min, 1)
+
+        mtta_bucket_expr = _bucket_expr('create_time')
+        mtta_rows = _fetch_all(
+            cursor,
+            f"""
+            WITH ack_times AS (
+                SELECT
+                    a.id,
+                    a.create_time,
+                    MIN(h.update_time) AS first_ack_time
+                FROM alerts a
+                LEFT JOIN LATERAL unnest(COALESCE(a.history, ARRAY[]::history[])) AS h ON TRUE
+                WHERE a.create_time >= %(start)s
+                  AND a.create_time <= %(end)s
+                  AND (h.status = 'ack' OR h.type = 'ack')
+                  AND h.update_time IS NOT NULL
+                  AND h.update_time >= a.create_time
+                  {filter_sql}
+                GROUP BY a.id, a.create_time
+            )
+            SELECT
+                {mtta_bucket_expr} AS bucket,
+                ROUND(AVG(EXTRACT(EPOCH FROM (first_ack_time - create_time)) / 60.0)::numeric, 1) AS avg_mtta_min
+            FROM ack_times
+            GROUP BY bucket
+            ORDER BY bucket
+            """,
+            params,
+        )
+        for r in mtta_rows:
+            idx = bucket_index.get(r.bucket)
+            if idx is not None:
+                mtta_spark[idx] = _to_float(r.avg_mtta_min, 1)
+
         active_spark_rows = _fetch_all(
             cursor,
             f"""
@@ -556,7 +583,10 @@ def dashboard_metrics():
                     END AS end_time
                 FROM alerts a
                 WHERE a.create_time IS NOT NULL
-                  AND (a.status IN ('open', 'ack') OR COALESCE(a.last_receive_time, a.update_time, a.create_time) >= %(first_bucket)s)
+                  AND (
+                      a.status IN ('open', 'ack')
+                      OR COALESCE(a.last_receive_time, a.update_time, a.create_time) >= %(first_bucket)s
+                  )
                   {filter_sql}
             )
             SELECT
@@ -595,7 +625,10 @@ def dashboard_metrics():
                     END AS end_time
                 FROM incidents i
                 WHERE i.create_time IS NOT NULL
-                  AND (i.status <> 'closed' OR COALESCE(i.update_time, i.create_time) >= %(first_bucket)s)
+                  AND (
+                      i.status <> 'closed'
+                      OR COALESCE(i.update_time, i.create_time) >= %(first_bucket)s
+                  )
                   {inc_filter_sql}
             )
             SELECT
@@ -631,8 +664,10 @@ def dashboard_metrics():
             WHERE a.receive_time IS NOT NULL
               AND a.create_time IS NOT NULL
               AND a.receive_time >= a.create_time
-              AND a.create_time >= %(start)s
-              AND a.create_time <= %(end)s
+              AND (
+                  (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+                  OR (a.status IN ('open', 'ack') AND a.last_receive_time >= %(start)s)
+              )
               {filter_sql}
         ) sub
         """,
@@ -649,34 +684,31 @@ def dashboard_metrics():
         WITH closed_alerts AS (
             SELECT
                 COALESCE(NULLIF(a.environment, ''), 'Unknown') AS environment,
-                EXTRACT(EPOCH FROM (
-                    COALESCE(
-                        (
-                            SELECT MIN(h.update_time)
-                            FROM unnest(COALESCE(a.history, ARRAY[]::history[])) AS h
-                            WHERE (h.status = 'closed' OR h.type = 'close')
-                              AND h.update_time IS NOT NULL
-                              AND h.update_time >= a.create_time
-                        ),
-                        a.last_receive_time,
-                        a.update_time
-                    ) - a.create_time
-                )) / 60.0 AS dur_min,
                 COALESCE(
-                    (
-                        SELECT MIN(h.update_time)
-                        FROM unnest(COALESCE(a.history, ARRAY[]::history[])) AS h
+                    MIN(h.update_time) FILTER (
                         WHERE (h.status = 'closed' OR h.type = 'close')
                           AND h.update_time IS NOT NULL
                           AND h.update_time >= a.create_time
                     ),
                     a.last_receive_time,
                     a.update_time
-                ) AS resolved_time
+                ) AS resolved_time,
+                a.create_time
             FROM alerts a
+            LEFT JOIN LATERAL unnest(COALESCE(a.history, ARRAY[]::history[])) AS h ON TRUE
             WHERE a.status = 'closed'
               AND a.create_time IS NOT NULL
               {filter_sql}
+            GROUP BY a.id, a.environment, a.create_time, a.last_receive_time, a.update_time
+        ),
+        durations AS (
+            SELECT
+                environment,
+                EXTRACT(EPOCH FROM (resolved_time - create_time)) / 60.0 AS dur_min
+            FROM closed_alerts
+            WHERE resolved_time >= %(start)s
+              AND resolved_time <= %(end)s
+              AND resolved_time >= create_time
         )
         SELECT
             environment,
@@ -686,10 +718,7 @@ def dashboard_metrics():
             COUNT(*) FILTER (WHERE dur_min >= 60 AND dur_min < 240) AS b3,
             COUNT(*) FILTER (WHERE dur_min >= 240 AND dur_min < 1440) AS b4,
             COUNT(*) FILTER (WHERE dur_min >= 1440) AS b5
-        FROM closed_alerts
-        WHERE resolved_time >= %(start)s
-          AND resolved_time <= %(end)s
-          AND dur_min >= 0
+        FROM durations
         GROUP BY environment
         """,
         params,
@@ -698,7 +727,7 @@ def dashboard_metrics():
     for r in res_rows:
         res_by_env[r.environment] = [_to_int(getattr(r, f'b{i}', 0)) for i in range(6)]
 
-    # ── 4. Environment & Status Breakdown (Sunburst / Nested Donut) ──────────
+    # ── 4. Environment & Status Breakdown (All active + in-window) ───────────
     env_breakdown_rows = _fetch_all(
         cursor,
         f"""
@@ -711,8 +740,10 @@ def dashboard_metrics():
             COUNT(*) AS total
         FROM alerts a
         WHERE (
-            a.create_time >= %(start)s AND a.create_time <= %(end)s
-            OR a.status IN ('open', 'ack', 'assign', 'shelved')
+            a.status IN ('open', 'ack', 'assign', 'shelved')
+            OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+            OR (a.update_time >= %(start)s AND a.update_time <= %(end)s)
+            OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
         )
         {filter_no_env_sql}
         GROUP BY environment
@@ -739,20 +770,25 @@ def dashboard_metrics():
     for name in sorted(env_map.keys()):
         environment_breakdown.append(env_map[name])
 
-    # ── 5. Regional Breakdown (unnest(tags)) ─────────────────────────────────
+    # ── 5. Regional Breakdown (LEFT JOIN LATERAL unnest) ─────────────────────
     regional_rows = _fetch_all(
         cursor,
         f"""
         WITH tagged AS (
             SELECT
-                unnest(COALESCE(a.tags, ARRAY[]::text[])) AS tag_name,
+                COALESCE(NULLIF(TRIM(tag_val), ''), 'Untagged') AS tag_name,
                 a.status,
                 a.create_time,
                 COALESCE(a.last_receive_time, a.update_time, a.create_time) AS resolved_time
             FROM alerts a
+            LEFT JOIN LATERAL unnest(
+                CASE WHEN COALESCE(array_length(a.tags, 1), 0) > 0 THEN a.tags ELSE ARRAY['Untagged']::text[] END
+            ) AS tag_val ON TRUE
             WHERE (
-                (a.create_time >= %(start)s AND a.create_time <= %(end)s)
-                OR a.status IN ('open', 'ack', 'assign')
+                a.status IN ('open', 'ack', 'assign')
+                OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+                OR (a.update_time >= %(start)s AND a.update_time <= %(end)s)
+                OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
             )
             {filter_sql}
         )
@@ -767,7 +803,6 @@ def dashboard_metrics():
                 WHERE status = 'closed' AND resolved_time >= create_time
             )::numeric, 1) AS avg_mttr_min
         FROM tagged
-        WHERE tag_name IS NOT NULL AND TRIM(tag_name) <> ''
         GROUP BY tag_name
         ORDER BY total DESC, tag_name ASC
         LIMIT 12
@@ -787,7 +822,7 @@ def dashboard_metrics():
         for r in regional_rows
     ]
 
-    # ── 6. Event & Service Breakdown ─────────────────────────────────────────
+    # ── 6. Event & Service Breakdown (All active + in-window) ────────────────
     event_rows = _fetch_all(
         cursor,
         f"""
@@ -796,8 +831,10 @@ def dashboard_metrics():
             COUNT(*) AS cnt
         FROM alerts a
         WHERE (
-            (a.create_time >= %(start)s AND a.create_time <= %(end)s)
-            OR a.status IN ('open', 'ack', 'assign')
+            a.status IN ('open', 'ack', 'assign')
+            OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+            OR (a.update_time >= %(start)s AND a.update_time <= %(end)s)
+            OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
         )
         {filter_sql}
         GROUP BY name
@@ -810,20 +847,21 @@ def dashboard_metrics():
         cursor,
         f"""
         SELECT
-            svc_name AS name,
+            COALESCE(NULLIF(TRIM(svc_val), ''), 'Unknown') AS name,
             COUNT(*) AS cnt
-        FROM (
-            SELECT unnest(COALESCE(a.service, ARRAY['Unknown']::text[])) AS svc_name
-            FROM alerts a
-            WHERE (
-                (a.create_time >= %(start)s AND a.create_time <= %(end)s)
-                OR a.status IN ('open', 'ack', 'assign')
-            )
-            {filter_sql}
-        ) s
-        WHERE svc_name IS NOT NULL AND TRIM(svc_name) <> ''
-        GROUP BY svc_name
-        ORDER BY cnt DESC, svc_name ASC
+        FROM alerts a
+        LEFT JOIN LATERAL unnest(
+            CASE WHEN COALESCE(array_length(a.service, 1), 0) > 0 THEN a.service ELSE ARRAY['Unknown']::text[] END
+        ) AS svc_val ON TRUE
+        WHERE (
+            a.status IN ('open', 'ack', 'assign')
+            OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+            OR (a.update_time >= %(start)s AND a.update_time <= %(end)s)
+            OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
+        )
+        {filter_sql}
+        GROUP BY name
+        ORDER BY cnt DESC, name ASC
         LIMIT 12
         """,
         params,
@@ -833,15 +871,17 @@ def dashboard_metrics():
         f"""
         SELECT
             COALESCE(NULLIF(a.event, ''), 'Unknown') AS event_name,
-            svc_name AS service_name,
+            COALESCE(NULLIF(TRIM(svc_val), ''), 'Unknown') AS service_name,
             COUNT(*) AS cnt
         FROM alerts a
-        CROSS JOIN LATERAL unnest(
+        LEFT JOIN LATERAL unnest(
             CASE WHEN COALESCE(array_length(a.service, 1), 0) > 0 THEN a.service ELSE ARRAY['Unknown']::text[] END
-        ) AS svc_name
+        ) AS svc_val ON TRUE
         WHERE (
-            (a.create_time >= %(start)s AND a.create_time <= %(end)s)
-            OR a.status IN ('open', 'ack', 'assign')
+            a.status IN ('open', 'ack', 'assign')
+            OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+            OR (a.update_time >= %(start)s AND a.update_time <= %(end)s)
+            OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
         )
         {filter_sql}
         GROUP BY event_name, service_name
@@ -859,32 +899,44 @@ def dashboard_metrics():
         ],
     }
 
-    # ── 7. Top 10 Chronically Flapping Resources ─────────────────────────────
+    # ── 7. Top 10 Chronically Flapping Resources (LEFT JOIN LATERAL history) ─
     flapping_rows = _fetch_all(
         cursor,
         f"""
-        WITH resource_stats AS (
+        WITH per_alert AS (
             SELECT
+                a.id,
                 a.resource,
                 COALESCE(NULLIF(a.environment, ''), 'Unknown') AS environment,
-                COALESCE(a.tags[1], 'Untagged') AS region,
-                SUM(COALESCE(a.duplicate_count, 0)) AS dup_count,
-                SUM(
-                    COALESCE((
-                        SELECT COUNT(*)
-                        FROM unnest(COALESCE(a.history, ARRAY[]::history[])) AS h
-                        WHERE h.type IN ('status', 'severity', 'open', 'close', 'ack', 'unack', 'shelve', 'unshelve')
-                    ), 0)
-                ) AS state_changes,
-                (ARRAY_AGG(a.status ORDER BY COALESCE(a.last_receive_time, a.update_time, a.create_time) DESC))[1] AS current_status
+                COALESCE(NULLIF(TRIM(a.tags[1]), ''), 'Untagged') AS region,
+                a.status,
+                COALESCE(a.last_receive_time, a.update_time, a.create_time) AS sort_time,
+                COALESCE(a.duplicate_count, 0) AS dup_count,
+                COUNT(h.id) FILTER (
+                    WHERE h.update_time IS NOT NULL
+                      AND COALESCE(h.type, '') NOT IN ('note', 'dismiss')
+                ) AS state_changes
             FROM alerts a
+            LEFT JOIN LATERAL unnest(COALESCE(a.history, ARRAY[]::history[])) AS h ON TRUE
             WHERE (
-                (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+                a.status IN ('open', 'ack')
+                OR (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+                OR (a.update_time >= %(start)s AND a.update_time <= %(end)s)
                 OR (a.last_receive_time >= %(start)s AND a.last_receive_time <= %(end)s)
-                OR a.status IN ('open', 'ack')
             )
             {filter_sql}
-            GROUP BY a.resource, COALESCE(NULLIF(a.environment, ''), 'Unknown'), COALESCE(a.tags[1], 'Untagged')
+            GROUP BY a.id, a.resource, a.environment, a.tags, a.status, a.last_receive_time, a.update_time, a.create_time, a.duplicate_count
+        ),
+        resource_stats AS (
+            SELECT
+                resource,
+                environment,
+                region,
+                SUM(dup_count) AS dup_count,
+                SUM(state_changes) AS state_changes,
+                (ARRAY_AGG(status ORDER BY sort_time DESC))[1] AS current_status
+            FROM per_alert
+            GROUP BY resource, environment, region
         )
         SELECT
             resource,
@@ -924,7 +976,7 @@ def dashboard_metrics():
             COALESCE(NULLIF(a.environment, ''), 'Unknown') AS environment,
             COALESCE(NULLIF(a.severity, ''), 'indeterminate') AS severity,
             a.status,
-            COALESCE(a.tags[1], 'Untagged') AS region,
+            COALESCE(NULLIF(TRIM(a.tags[1]), ''), 'Untagged') AS region,
             a.create_time,
             ROUND((EXTRACT(EPOCH FROM ((NOW() AT TIME ZONE 'utc') - a.create_time)) / 60.0)::numeric, 1) AS duration_min
         FROM alerts a
@@ -950,21 +1002,36 @@ def dashboard_metrics():
         for r in longest_rows
     ]
 
-    # ── 9. Outage Density Heatmap (7 Days × 24 Hours in IST) ─────────────────
+    # ── 9. Outage Density Heatmap (Full 7×24 Grid in IST via generate_series) ─
     heatmap_rows = _fetch_all(
         cursor,
         f"""
+        WITH grid AS (
+            SELECT d AS dow, h AS hod
+            FROM generate_series(0, 6) AS d
+            CROSS JOIN generate_series(0, 23) AS h
+        ),
+        counts AS (
+            SELECT
+                (EXTRACT(ISODOW FROM ((a.create_time AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata'))::int - 1) AS dow,
+                EXTRACT(HOUR FROM ((a.create_time AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata'))::int AS hod,
+                COUNT(*) AS cnt
+            FROM alerts a
+            WHERE a.create_time IS NOT NULL
+              AND (
+                  (a.create_time >= %(start)s AND a.create_time <= %(end)s)
+                  OR a.status IN ('open', 'ack')
+              )
+              {filter_sql}
+            GROUP BY dow, hod
+        )
         SELECT
-            (EXTRACT(ISODOW FROM ((a.create_time AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata'))::int - 1) AS dow,
-            EXTRACT(HOUR FROM ((a.create_time AT TIME ZONE 'UTC') AT TIME ZONE 'Asia/Kolkata'))::int AS hod,
-            COUNT(*) AS cnt
-        FROM alerts a
-        WHERE a.create_time IS NOT NULL
-          AND a.create_time >= %(start)s
-          AND a.create_time <= %(end)s
-          {filter_sql}
-        GROUP BY dow, hod
-        ORDER BY dow, hod
+            g.dow,
+            g.hod,
+            COALESCE(c.cnt, 0) AS cnt
+        FROM grid g
+        LEFT JOIN counts c ON c.dow = g.dow AND c.hod = g.hod
+        ORDER BY g.dow, g.hod
         """,
         params,
     )
@@ -982,8 +1049,9 @@ def dashboard_metrics():
             COUNT(*) AS total
         FROM incidents i
         WHERE (
-            (i.create_time >= %(start)s AND i.create_time <= %(end)s)
-            OR i.status <> 'closed'
+            i.status <> 'closed'
+            OR (i.create_time >= %(start)s AND i.create_time <= %(end)s)
+            OR (i.update_time >= %(start)s AND i.update_time <= %(end)s)
         )
         {inc_filter_sql}
         GROUP BY assignee
@@ -1079,7 +1147,7 @@ def dashboard_metrics():
     bo_clauses = ["start_time <= (NOW() AT TIME ZONE 'utc')", "end_time >= (NOW() AT TIME ZONE 'utc')"]
     bo_params: Dict[str, Any] = {}
     if env:
-        bo_clauses.append('(environment = %(env)s OR environment IS NULL OR environment = \'\')')
+        bo_clauses.append("(environment = %(env)s OR environment IS NULL OR environment = '')")
         bo_params['env'] = env
     if customers:
         bo_clauses.append('customer = ANY(%(customers)s)')
