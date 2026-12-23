@@ -967,12 +967,25 @@ body,
 }
 
 table.v-table thead th,
-.v-data-table table thead th {
-  color: #616161 !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
+.v-data-table table thead th,
+.v-data-table-header th {
+  color: #111827 !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
   letter-spacing: 0.01em !important;
   text-transform: none !important;
+}
+
+table.v-table thead th.column.sortable:hover .v-icon,
+table.v-table thead th.column.sortable.active .v-icon,
+table.v-table thead th.column.sortable.asc .v-icon,
+table.v-table thead th.column.sortable.desc .v-icon,
+.v-data-table table thead th.sortable:hover .v-icon,
+.v-data-table table thead th.sortable.active .v-icon,
+.v-data-table-header th.sortable:hover .v-icon,
+.v-data-table-header th.sortable.active .v-icon {
+  color: #111827 !important;
+  opacity: 1 !important;
 }
 
 table.v-table tbody td,
@@ -1044,10 +1057,11 @@ table.v-table tbody td,
 
 .label {
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
   height: 20px;
   line-height: 20px;
-  color: #FFFFFF;
+  color: #FFFFFF !important;
   text-shadow: none;
   white-space: nowrap;
   vertical-align: middle;
@@ -1058,24 +1072,25 @@ table.v-table tbody td,
 }
 .label-status {
   background-color: #9E9E9E;
-  color: #FFFFFF;
-  font-weight: 500;
+  color: #FFFFFF !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
 }
 .label-critical {
   background-color: #D32F2F;
-  color: #FFFFFF;
+  color: #FFFFFF !important;
 }
 .label-major {
   background-color: #F59E0B;
-  color: #FFFFFF;
+  color: #FFFFFF !important;
 }
 .label-minor {
   background-color: #EAB308;
-  color: #212121;
+  color: #111827 !important;
 }
 .label-warning {
   background-color: #3B82F6;
-  color: #FFFFFF;
+  color: #FFFFFF !important;
 }
 .label-normal,
 .label-cleared,

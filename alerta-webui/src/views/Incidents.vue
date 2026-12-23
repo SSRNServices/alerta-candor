@@ -1067,12 +1067,23 @@ export default {
   background-color: #FFFFFF;
 }
 
-.incident-table >>> .v-table thead th {
-  color: #616161 !important;
-  font-size: 12px !important;
-  font-weight: 500 !important;
+.incident-table >>> .v-table thead th,
+.incident-table >>> .v-data-table-header th {
+  color: #111827 !important;
+  font-size: 13.5px !important;
+  font-weight: 700 !important;
   letter-spacing: 0.01em !important;
   text-transform: none !important;
+}
+
+.incident-table >>> .v-table thead th.column.sortable .v-icon,
+.incident-table >>> .v-table thead th.column.sortable:hover .v-icon,
+.incident-table >>> .v-table thead th.column.sortable.active .v-icon,
+.incident-table >>> .v-table thead th.column.sortable.asc .v-icon,
+.incident-table >>> .v-table thead th.column.sortable.desc .v-icon,
+.incident-table >>> .v-data-table-header th.sortable .v-icon {
+  color: #111827 !important;
+  opacity: 1 !important;
 }
 
 .incident-table >>> .v-table tbody tr.incident-row {
@@ -1119,8 +1130,9 @@ export default {
   padding: 0 8px;
   border-radius: 3px;
   font-size: 11px;
-  font-weight: 600;
-  color: #FFFFFF;
+  font-weight: 700 !important;
+  letter-spacing: 0.02em;
+  color: #FFFFFF !important;
   text-transform: capitalize;
 }
 
