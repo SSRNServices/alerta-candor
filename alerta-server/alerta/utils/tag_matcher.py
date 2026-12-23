@@ -97,14 +97,12 @@ def _extract_candidates(alert: Any) -> List[str]:
 
     origin = getattr(alert, 'origin', None)
     resource = getattr(alert, 'resource', None)
-    group = getattr(alert, 'group', None)
     attributes = getattr(alert, 'attributes', None)
 
     add(origin)
     add(resource)
     if isinstance(resource, str) and ':' in resource:
         add(resource.split(':', 1)[0])
-    add(group)
 
     if isinstance(attributes, dict):
         for key in _ATTRIBUTE_KEYS:
@@ -121,7 +119,7 @@ def _matches_patterns(candidates: List[str], patterns: List[Tuple[str, bool]]) -
                 if fnmatch.fnmatchcase(candidate, pat):
                     return True
             else:
-                if pat in candidate:
+                if candidate == pat:
                     return True
     return False
 
