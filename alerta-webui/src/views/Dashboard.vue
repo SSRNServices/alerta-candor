@@ -330,12 +330,16 @@
                 Severity Bars
               </button>
             </template>
-            <div class="noc-chart-box noc-chart-box--300">
+            <div
+              class="noc-chart-box"
+              style="width: 100%; height: 300px; position: relative;"
+            >
               <v-chart
                 ref="volumeChart"
                 :option="volumeOption"
                 :autoresize="true"
-                class="noc-chart-canvas"
+                class="dashboard-chart"
+                style="width: 100%; height: 300px;"
               />
             </div>
           </chart-card>
@@ -353,12 +357,16 @@
             show-png
             @export-png="exportChart('envChart', 'environment-breakdown.png')"
           >
-            <div class="noc-chart-box noc-chart-box--300">
+            <div
+              class="noc-chart-box"
+              style="width: 100%; height: 300px; position: relative;"
+            >
               <v-chart
                 ref="envChart"
                 :option="envDonutOption"
                 :autoresize="true"
-                class="noc-chart-canvas"
+                class="dashboard-chart"
+                style="width: 100%; height: 300px;"
                 @click="onEnvDonutClick"
               />
             </div>
@@ -381,12 +389,16 @@
             @export-csv="exportDelayCsv"
             @export-png="exportChart('delayTrendChart', 'delay-latency-trend.png')"
           >
-            <div class="noc-chart-box noc-chart-box--290">
+            <div
+              class="noc-chart-box"
+              style="width: 100%; height: 300px; position: relative;"
+            >
               <v-chart
                 ref="delayTrendChart"
                 :option="delayTrendOption"
                 :autoresize="true"
-                class="noc-chart-canvas"
+                class="dashboard-chart"
+                style="width: 100%; height: 300px;"
               />
             </div>
           </chart-card>
@@ -424,12 +436,16 @@
                 </button>
               </div>
             </template>
-            <div class="noc-chart-box noc-chart-box--290">
+            <div
+              class="noc-chart-box"
+              style="width: 100%; height: 300px; position: relative;"
+            >
               <v-chart
                 ref="distChart"
                 :option="distributionOption"
                 :autoresize="true"
-                class="noc-chart-canvas"
+                class="dashboard-chart"
+                style="width: 100%; height: 300px;"
               />
             </div>
           </chart-card>
@@ -452,12 +468,16 @@
             @export-csv="exportRegionalCsv"
             @export-png="exportChart('regionalChart', 'regional-outages.png')"
           >
-            <div class="noc-chart-box noc-chart-box--290">
+            <div
+              class="noc-chart-box"
+              style="width: 100%; height: 300px; position: relative;"
+            >
               <v-chart
                 ref="regionalChart"
                 :option="regionalOption"
                 :autoresize="true"
-                class="noc-chart-canvas"
+                class="dashboard-chart"
+                style="width: 100%; height: 300px;"
                 @click="onRegionalClick"
               />
             </div>
@@ -496,12 +516,16 @@
                 </button>
               </div>
             </template>
-            <div class="noc-chart-box noc-chart-box--290">
+            <div
+              class="noc-chart-box"
+              style="width: 100%; height: 300px; position: relative;"
+            >
               <v-chart
                 ref="eventChart"
                 :option="eventDistributionOption"
                 :autoresize="true"
-                class="noc-chart-canvas"
+                class="dashboard-chart"
+                style="width: 100%; height: 300px;"
               />
             </div>
           </chart-card>
@@ -524,12 +548,16 @@
             @export-csv="exportFlappingCsv"
             @export-png="exportChart('flappingChart', 'top-flapping.png')"
           >
-            <div class="noc-chart-box noc-chart-box--290">
+            <div
+              class="noc-chart-box"
+              style="width: 100%; height: 300px; position: relative;"
+            >
               <v-chart
                 ref="flappingChart"
                 :option="flappingOption"
                 :autoresize="true"
-                class="noc-chart-canvas"
+                class="dashboard-chart"
+                style="width: 100%; height: 300px;"
                 @click="onFlappingClick"
               />
             </div>
@@ -551,12 +579,16 @@
             @export-csv="exportLongestCsv"
             @export-png="exportChart('longestChart', 'longest-outages.png')"
           >
-            <div class="noc-chart-box noc-chart-box--290">
+            <div
+              class="noc-chart-box"
+              style="width: 100%; height: 300px; position: relative;"
+            >
               <v-chart
                 ref="longestChart"
                 :option="longestOption"
                 :autoresize="true"
-                class="noc-chart-canvas"
+                class="dashboard-chart"
+                style="width: 100%; height: 300px;"
                 @click="onLongestClick"
               />
             </div>
@@ -578,12 +610,16 @@
             show-png
             @export-png="exportChart('heatmapChart', 'outage-heatmap-ist.png')"
           >
-            <div class="noc-chart-box noc-chart-box--300">
+            <div
+              class="noc-chart-box"
+              style="width: 100%; height: 300px; position: relative;"
+            >
               <v-chart
                 ref="heatmapChart"
                 :option="heatmapOption"
                 :autoresize="true"
-                class="noc-chart-canvas"
+                class="dashboard-chart"
+                style="width: 100%; height: 300px;"
               />
             </div>
           </chart-card>
@@ -620,13 +656,15 @@
               <div class="noc-pipeline-chart-wrap">
                 <div
                   v-if="incidentsByAssignee.length > 0"
-                  class="noc-chart-box noc-chart-box--145"
+                  class="noc-chart-box"
+                  style="width: 100%; height: 135px; position: relative;"
                 >
                   <v-chart
                     ref="incidentChart"
                     :option="incidentOption"
                     :autoresize="true"
-                    class="noc-chart-canvas"
+                    class="incident-workload-chart"
+                    style="width: 100%; height: 135px;"
                     @click="$router.push('/incidents')"
                   />
                 </div>
@@ -1238,7 +1276,7 @@ export default Vue.extend({
       const dt = this.metrics.delayAnalytics.delayTrend
       const labels = dt.timestamps.map((t: string) => formatBucketLabel(t, this.selectedRange))
       return {
-        grid: {left: 16, right: 20, top: 36, bottom: 32, containLabel: true},
+        grid: {left: 16, right: 20, top: 52, bottom: 32, containLabel: true},
         legend: {
           top: 0,
           right: 0,
@@ -1262,6 +1300,7 @@ export default Vue.extend({
           {
             type: 'value',
             name: 'Lag (s)',
+            nameGap: 12,
             nameTextStyle: {color: NOC_COLORS.slate500, fontSize: 10, align: 'left'},
             axisLine: {show: false},
             axisTick: {show: false},
@@ -1271,6 +1310,7 @@ export default Vue.extend({
           {
             type: 'value',
             name: 'MTTA/MTTR (m)',
+            nameGap: 12,
             nameTextStyle: {color: NOC_COLORS.slate500, fontSize: 10, align: 'right'},
             axisLine: {show: false},
             axisTick: {show: false},
@@ -1907,7 +1947,34 @@ export default Vue.extend({
       } finally {
         this.loading = false
         this.initialLoading = false
+        await this.$nextTick()
+        this.resizeAllCharts()
       }
+    },
+    resizeAllCharts() {
+      const chartRefs = [
+        'volumeChart',
+        'envChart',
+        'delayTrendChart',
+        'distChart',
+        'regionalChart',
+        'eventChart',
+        'flappingChart',
+        'longestChart',
+        'heatmapChart',
+        'incidentChart'
+      ]
+      chartRefs.forEach(name => {
+        const ref = this.$refs[name] as any
+        if (ref && typeof ref.resize === 'function') {
+          try {
+            ref.resize()
+          } catch (e) {
+            // ignore resize errors on unmounted charts
+          }
+        }
+      })
+      window.dispatchEvent(new Event('resize'))
     },
     setEnv(env: string) {
       if (this.selectedEnv === env) return
@@ -2812,5 +2879,55 @@ export default Vue.extend({
   font-size: 10.5px;
   font-weight: 600;
   color: #475569;
+}
+</style>
+
+<style>
+.noc-dashboard .dashboard-chart,
+.noc-dashboard x-vue-echarts.dashboard-chart {
+  width: 100% !important;
+  height: 300px !important;
+  min-height: 300px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.noc-dashboard .dashboard-chart .vue-echarts-inner {
+  width: 100% !important;
+  height: 300px !important;
+  min-height: 300px !important;
+  flex: 1 1 auto !important;
+}
+
+.noc-dashboard .kpi-sparkline-chart,
+.noc-dashboard x-vue-echarts.kpi-sparkline-chart {
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.noc-dashboard .kpi-sparkline-chart .vue-echarts-inner {
+  width: 100% !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  flex: 1 1 auto !important;
+}
+
+.noc-dashboard .incident-workload-chart,
+.noc-dashboard x-vue-echarts.incident-workload-chart {
+  width: 100% !important;
+  height: 135px !important;
+  min-height: 135px !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.noc-dashboard .incident-workload-chart .vue-echarts-inner {
+  width: 100% !important;
+  height: 135px !important;
+  min-height: 135px !important;
+  flex: 1 1 auto !important;
 }
 </style>
