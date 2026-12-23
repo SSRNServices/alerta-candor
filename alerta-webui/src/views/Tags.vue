@@ -245,7 +245,7 @@
     <v-dialog
       v-model="dialog"
       max-width="520px"
-      persistent
+      @keydown.esc="closeDialog"
     >
       <v-card>
         <v-card-title class="candor-dialog-header white--text">
@@ -416,6 +416,7 @@
     <v-dialog
       v-model="deleteDialog"
       max-width="460px"
+      @keydown.esc="deleteDialog = false"
     >
       <v-card>
         <v-card-title class="title font-weight-medium">
@@ -573,8 +574,20 @@ export default {
   },
   created() {
     this.fetchTags()
+    window.addEventListener('keydown', this.handleEscape)
+  },
+  beforeDestroy() {
+    window.removeEventListener('keydown', this.handleEscape)
   },
   methods: {
+    handleEscape(e) {
+      if (e.key !== 'Escape') return
+      if (this.deleteDialog) {
+        this.deleteDialog = false
+      } else if (this.dialog) {
+        this.closeDialog()
+      }
+    },
     fetchTags() {
       this.loadError = ''
       this.$store.dispatch('tags/getTags').catch(err => {

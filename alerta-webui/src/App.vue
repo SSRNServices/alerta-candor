@@ -27,7 +27,7 @@
             class="toolbar-title alerta-brand-link"
           >
             <v-toolbar-title class="alerta-wordmark">
-              alerta
+              Alerta
             </v-toolbar-title>
           </router-link>
         </v-toolbar>
@@ -111,7 +111,7 @@
           class="toolbar-title alerta-brand-link"
         >
           <v-toolbar-title class="alerta-wordmark">
-            alerta
+            Alerta
           </v-toolbar-title>
         </router-link>
 
@@ -814,8 +814,17 @@ export default {
       this.$store.dispatch('getUserPrefs')
       this.$store.dispatch('getUserQueries')
     }
+    window.addEventListener('keydown', this.handleGlobalEscape)
+  },
+  beforeDestroy() {
+    window.removeEventListener('keydown', this.handleGlobalEscape)
   },
   methods: {
+    handleGlobalEscape(e) {
+      if (e.key === 'Escape' && this.incidentDialog) {
+        this.incidentDialog = false
+      }
+    },
     submitSearch(query) {
       this.$store.dispatch('alerts/updateQuery', { q: query })
       this.$router.push({

@@ -4,6 +4,7 @@
     <v-dialog
       v-model="noteDialog"
       max-width="500px"
+      @keydown.esc="noteDialog = false"
     >
       <v-card>
         <v-card-title class="headline">
@@ -42,6 +43,7 @@
     <v-dialog
       v-model="closeDialog"
       max-width="460px"
+      @keydown.esc="closeDialog = false"
     >
       <v-card>
         <v-card-title class="headline">
@@ -80,6 +82,7 @@
     <v-dialog
       v-model="customTimeDialog"
       max-width="420px"
+      @keydown.esc="customTimeDialog = false"
     >
       <v-card>
         <v-card-title class="headline">
@@ -916,8 +919,22 @@ export default {
   created() {
     this.loadIncident()
     this.$store.dispatch('users/getUsers').catch(() => {})
+    window.addEventListener('keydown', this.handleEscape)
+  },
+  beforeDestroy() {
+    window.removeEventListener('keydown', this.handleEscape)
   },
   methods: {
+    handleEscape(e) {
+      if (e.key !== 'Escape') return
+      if (this.customTimeDialog) {
+        this.customTimeDialog = false
+      } else if (this.closeDialog) {
+        this.closeDialog = false
+      } else if (this.noteDialog) {
+        this.noteDialog = false
+      }
+    },
     loadIncident() {
       return this.$store.dispatch('incidents/getIncident', this.id).catch(() => {})
     },

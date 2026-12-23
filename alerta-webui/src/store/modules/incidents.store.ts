@@ -101,7 +101,16 @@ const actions = {
   },
   createIncident({dispatch}, payload) {
     return IncidentsApi.createIncident(payload).then(data => {
-      dispatch('notifications/success', 'Incident created', {root: true})
+      dispatch(
+        'notifications/success',
+        {
+          text: `Incident "${data.incident ? data.incident.title : ''}" created`,
+          route: data.incident && data.incident.id ? `/incidents/${data.incident.id}` : null,
+          action: 'OPEN',
+          timeout: 6000
+        },
+        {root: true}
+      )
       return data
     })
   },
@@ -166,7 +175,12 @@ const actions = {
     return IncidentsApi.assignAlertsToIncident(payload).then(data => {
       dispatch(
         'notifications/success',
-        `Assigned ${data.linkedCount || payload.alertIds.length} alert(s) to incident "${data.incident.title}"`,
+        {
+          text: `Assigned ${data.linkedCount || payload.alertIds.length} alert(s) to incident "${data.incident.title}"`,
+          route: data.incident && data.incident.id ? `/incidents/${data.incident.id}` : null,
+          action: 'OPEN',
+          timeout: 6000
+        },
         {root: true}
       )
       return data

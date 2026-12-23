@@ -5,13 +5,19 @@
     :color="snackbar.type"
     :timeout="snackbar.timeout"
   >
-    {{ snackbar.text | capitalize }}
-    <v-btn
-      flat
-      @click="close"
+    <div
+      :class="['snackbar-body', { 'snackbar-body--clickable': hasRoute }]"
+      @click="hasRoute && openRoute()"
     >
-      {{ snackbar.action }}
-    </v-btn>
+      <span class="snackbar-text">{{ snackbar.text | capitalize }}</span>
+      <v-btn
+        flat
+        class="snackbar-action-btn"
+        @click.stop="hasRoute ? openRoute() : close()"
+      >
+        {{ buttonLabel }}
+      </v-btn>
+    </div>
   </v-snackbar>
 </template>
 
@@ -23,6 +29,15 @@ export default {
   computed: {
     snackbar() {
       return this.$store.state.notifications.snackbars[0] || {}
+    },
+    hasRoute() {
+      return Boolean(this.snackbar && this.snackbar.route)
+    },
+    buttonLabel() {
+      if (this.hasRoute) {
+        return this.snackbar.action || 'OPEN'
+      }
+      return this.snackbar.action || 'OK'
     }
   },
   watch: {
@@ -36,6 +51,13 @@ export default {
     }
   },
   methods: {
+    openRoute() {
+      const target = this.snackbar && this.snackbar.route
+      this.close()
+      if (target && this.$route.path !== target) {
+        this.$router.push(target).catch(() => {})
+      }
+    },
     close() {
       this.show = false
       this.$store.dispatch('notifications/closeSnackbar')
@@ -44,4 +66,25 @@ export default {
 }
 </script>
 
-<style></style>
+<style scoped>
+.snackbar-body {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: 12px;
+}
+
+.snackbar-body--clickable {
+  cursor: pointer;
+}
+
+.snackbar-text {
+  flex: 1 1 auto;
+}
+
+.snackbar-action-btn {
+  margin: 0 !important;
+  flex: 0 0 auto;
+}
+</style>

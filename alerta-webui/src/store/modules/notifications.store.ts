@@ -53,12 +53,20 @@ const actions = {
     commit('REMOVE_BANNER')
   },
 
-  success({commit}, message) {
+  success({commit}, payload) {
+    const isObj = payload && typeof payload === 'object'
+    const text = isObj ? (payload.text || payload.message || '') : payload
+    const route = isObj ? (payload.route || null) : null
+    const action = isObj
+      ? (payload.action || payload.actionText || (route ? 'OPEN' : 'OK'))
+      : 'OK'
+    const timeout = isObj && payload.timeout ? payload.timeout : (route ? 6000 : 3000)
     commit('ADD_SNACKBAR', {
       type: 'success',
-      text: message,
-      action: 'OK',
-      timeout: 3000
+      text,
+      action,
+      route,
+      timeout
     })
   },
 

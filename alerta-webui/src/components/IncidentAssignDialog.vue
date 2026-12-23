@@ -2,7 +2,7 @@
   <v-dialog
     :value="value"
     max-width="580px"
-    persistent
+    @keydown.esc="close"
     @input="$emit('input', $event)"
   >
     <v-card>
@@ -136,7 +136,18 @@ export default {
       }
     }
   },
+  mounted() {
+    window.addEventListener('keydown', this.handleEscape)
+  },
+  beforeDestroy() {
+    window.removeEventListener('keydown', this.handleEscape)
+  },
   methods: {
+    handleEscape(e) {
+      if (e.key === 'Escape' && this.value) {
+        this.close()
+      }
+    },
     initDialog() {
       if (this.alerts && this.alerts.length > 0) {
         const first = this.alerts[0]

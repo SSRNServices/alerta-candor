@@ -281,6 +281,7 @@
       v-model="configDialog"
       max-width="600"
       transition="dialog-bottom-transition"
+      @keydown.esc="closeConfigModal"
     >
       <v-card
         v-if="activePlugin"
@@ -874,10 +875,18 @@ export default class Plugins extends Vue {
 
   mounted() {
     this.fetchPlugins()
+    window.addEventListener('keydown', this.handleEscape)
   }
 
   beforeDestroy() {
+    window.removeEventListener('keydown', this.handleEscape)
     this.clearTestTimer()
+  }
+
+  handleEscape(e: KeyboardEvent) {
+    if (e.key === 'Escape' && this.configDialog) {
+      this.closeConfigModal()
+    }
   }
 
   clearTestTimer() {

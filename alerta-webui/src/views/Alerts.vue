@@ -8,6 +8,7 @@
     <v-dialog
       v-model="densityDialog"
       max-width="340px"
+      @keydown.esc="densityDialog = false"
     >
       <v-form ref="form">
         <v-card>
@@ -357,16 +358,23 @@ export default {
     this.setKiosk(this.isKiosk)
     this.cancelTimer()
     this.refreshAlerts()
+    window.addEventListener('keydown', this.handleEscape)
   },
   beforeRouteLeave(to, from, next) {
     this.$store.dispatch('alerts/updateSelected', [])
     next()
   },
   beforeDestroy() {
+    window.removeEventListener('keydown', this.handleEscape)
     this.cancelTimer()
     this.$store.dispatch('alerts/updateSelected', [])
   },
   methods: {
+    handleEscape(e) {
+      if (e.key === 'Escape' && this.densityDialog) {
+        this.densityDialog = false
+      }
+    },
     setSearch(query) {
       this.$store.dispatch('alerts/updateQuery', query)
     },

@@ -4,6 +4,7 @@
     <v-dialog
       v-model="createDialog"
       max-width="580px"
+      @keydown.esc="createDialog = false"
     >
       <v-form ref="createForm">
         <v-card>
@@ -88,6 +89,7 @@
     <v-dialog
       v-model="closeDialog"
       max-width="460px"
+      @keydown.esc="closeDialog = false"
     >
       <v-card>
         <v-card-title class="headline">
@@ -129,6 +131,7 @@
     <v-dialog
       v-model="alertsDrawer"
       max-width="860px"
+      @keydown.esc="alertsDrawer = false"
     >
       <v-card v-if="drawerIncident">
         <v-card-title class="title">
@@ -620,8 +623,10 @@ export default {
     this.tickTimer = setInterval(() => {
       this.nowTick = Date.now()
     }, 1000)
+    window.addEventListener('keydown', this.handleEscape)
   },
   beforeDestroy() {
+    window.removeEventListener('keydown', this.handleEscape)
     if (this.tickTimer) {
       clearInterval(this.tickTimer)
       this.tickTimer = null
@@ -631,6 +636,16 @@ export default {
     }
   },
   methods: {
+    handleEscape(e) {
+      if (e.key !== 'Escape') return
+      if (this.alertsDrawer) {
+        this.alertsDrawer = false
+      } else if (this.closeDialog) {
+        this.closeDialog = false
+      } else if (this.createDialog) {
+        this.createDialog = false
+      }
+    },
     fetchIncidents() {
       return this.$store.dispatch('incidents/getIncidents').catch(() => {})
     },
