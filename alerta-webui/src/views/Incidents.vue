@@ -259,11 +259,15 @@
                   <v-icon
                     size="12"
                     class="mr-1"
-                    color="#6B7280"
+                    color="#9E9E9E"
                   >
                     mdi-text-short
                   </v-icon>
-                  <span>{{ latestNoteText(props.item) }}</span>
+                  <span class="latest-note-body">{{ latestNoteBody(props.item) }}</span>
+                  <span
+                    v-if="latestNoteAgo(props.item)"
+                    class="latest-note-ago ml-1"
+                  >({{ latestNoteAgo(props.item) }})</span>
                 </div>
               </div>
             </td>
@@ -274,7 +278,7 @@
               </span>
             </td>
 
-            <td class="text-no-wrap">
+            <td class="text-no-wrap inc-meta-cell">
               <v-tooltip bottom>
                 <span slot="activator">
                   {{ props.item.lastReceiveTime | timeago }}
@@ -283,11 +287,11 @@
               </v-tooltip>
             </td>
 
-            <td class="text-no-wrap font-weight-medium">
+            <td class="text-no-wrap inc-meta-cell">
               {{ formatLiveDuration(props.item.createTime) }}
             </td>
 
-            <td class="text-no-wrap">
+            <td class="text-no-wrap inc-meta-cell">
               <v-tooltip bottom>
                 <span slot="activator">
                   {{ props.item.updateTime | timeago }}
@@ -298,12 +302,6 @@
 
             <td class="py-2 title-cell">
               <div class="incident-title-line">
-                <span
-                  v-if="props.item.incidentCode"
-                  class="incident-code-tag mr-2"
-                >
-                  {{ props.item.incidentCode }}
-                </span>
                 <span class="incident-title-text">{{ props.item.title }}</span>
                 <v-chip
                   v-if="props.item.attributes && props.item.attributes.allAlertsClosed && props.item.status !== 'closed'"
@@ -321,7 +319,7 @@
               >
                 <v-icon
                   size="14"
-                  color="#9CA3AF"
+                  color="#9E9E9E"
                   class="mr-1"
                 >
                   mdi-tag-outline
@@ -928,12 +926,21 @@ export default {
       if (!incident.notes || !incident.notes.length) return null
       return incident.notes[incident.notes.length - 1]
     },
-    latestNoteText(incident) {
+    latestNoteBody(incident) {
       const last = this.latestNoteObj(incident)
       if (!last) return ''
       const user = last.user ? `${last.user}: ` : ''
-      const ago = last.createTime ? ` (${moment.utc(last.createTime).fromNow()})` : ''
-      return `${user}${last.text}${ago}`
+      return `${user}${last.text}`
+    },
+    latestNoteAgo(incident) {
+      const last = this.latestNoteObj(incident)
+      if (!last || !last.createTime) return ''
+      return moment.utc(last.createTime).fromNow()
+    },
+    latestNoteText(incident) {
+      const body = this.latestNoteBody(incident)
+      const ago = this.latestNoteAgo(incident)
+      return ago ? `${body} (${ago})` : body
     },
     formatLiveDuration(createTime) {
       if (!createTime) return '00:00:00'
@@ -1038,21 +1045,39 @@ export default {
 .add-incident-btn {
   background-color: #1976D2 !important;
   color: #FFFFFF !important;
-  font-weight: 600;
-  letter-spacing: 0.4px;
+  font-size: 13px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.04em !important;
 }
 
 .owner-select {
   max-width: 220px;
+  font-size: 13px;
+  color: #424242;
+}
+
+.owner-select >>> input,
+.owner-select >>> .v-select__selection,
+.owner-select >>> .v-label {
+  font-size: 13px !important;
+  color: #424242 !important;
 }
 
 .incident-table >>> .v-table {
   background-color: #FFFFFF;
 }
 
+.incident-table >>> .v-table thead th {
+  color: #616161 !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+}
+
 .incident-table >>> .v-table tbody tr.incident-row {
   background-color: #FFFFFF !important;
-  color: #1F2937 !important;
+  color: #212121 !important;
   cursor: pointer;
 }
 
@@ -1063,7 +1088,15 @@ export default {
 .incident-table >>> .v-table tbody td {
   vertical-align: middle;
   border-bottom: 1px solid #E5E7EB !important;
-  color: #1F2937;
+  color: #212121;
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.inc-meta-cell {
+  font-size: 13px;
+  font-weight: 400;
+  color: #212121;
 }
 
 .status-sev-cell {
@@ -1081,11 +1114,12 @@ export default {
 
 .inc-status-pill {
   display: inline-block;
-  padding: 2px 8px;
+  height: 20px;
+  line-height: 20px;
+  padding: 0 8px;
   border-radius: 3px;
   font-size: 11px;
-  font-weight: 700;
-  line-height: 15px;
+  font-weight: 600;
   color: #FFFFFF;
   text-transform: capitalize;
 }
@@ -1109,12 +1143,22 @@ export default {
 .latest-note-line {
   display: inline-flex;
   align-items: center;
-  max-width: 230px;
+  max-width: 260px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-size: 11px;
-  color: #6B7280;
+}
+
+.latest-note-body {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: #424242;
+}
+
+.latest-note-ago {
+  font-size: 12px;
+  font-weight: 400;
+  color: #9E9E9E;
 }
 
 .incident-title-line {
@@ -1123,21 +1167,11 @@ export default {
   flex-wrap: wrap;
 }
 
-.incident-code-tag {
-  font-family: SFMono-Regular, Consolas, Liberation Mono, Menlo, monospace;
-  font-size: 11px;
-  font-weight: 700;
-  color: #374151;
-  background-color: #F3F4F6;
-  border: 1px solid #E5E7EB;
-  border-radius: 3px;
-  padding: 1px 6px;
-}
-
 .incident-title-text {
-  color: #1F2937;
-  font-weight: 500;
-  font-size: 13px;
+  color: #212121;
+  font-weight: 400;
+  font-size: 13.5px;
+  line-height: 1.45;
 }
 
 .incident-tags-line {
@@ -1148,15 +1182,15 @@ export default {
 }
 
 .incident-tags-label {
-  font-size: 11px;
-  color: #6B7280;
-  font-weight: 500;
+  font-size: 12px;
+  color: #757575;
+  font-weight: 400;
 }
 
 .incident-tag-chip {
   display: inline-block;
-  background-color: #E5E7EB;
-  color: #374151;
+  background-color: #E0E0E0;
+  color: #424242;
   font-size: 11px;
   font-weight: 500;
   line-height: 16px;
@@ -1166,18 +1200,34 @@ export default {
 }
 
 .alerts-count-link {
-  color: #1976D2;
-  font-weight: 500;
+  color: #212121;
+  font-size: 13px;
+  font-weight: 400;
   text-decoration: none;
 }
 
 .alerts-count-link:hover {
   text-decoration: underline;
+  color: #1976D2;
+}
+
+.assignee-cell {
+  color: #212121;
+  font-size: 13px;
+  font-weight: 400;
 }
 
 .action-icon-btn {
-  color: #4B5563 !important;
+  color: #9E9E9E !important;
   margin: 0 !important;
+}
+
+.action-icon-btn .v-icon {
+  font-size: 18px !important;
+}
+
+.action-icon-btn:hover {
+  color: #424242 !important;
 }
 
 .date-select-box >>> .v-input__slot {

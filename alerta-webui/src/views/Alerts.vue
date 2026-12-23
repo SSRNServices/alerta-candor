@@ -475,6 +475,22 @@ export default {
 </script>
 
 <style>
+.alerts .v-tabs__item {
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #616161;
+}
+
+.alerts .v-tabs__item--active {
+  color: #1976D2 !important;
+}
+
+.alerts .v-tabs__slider {
+  background-color: #1976D2 !important;
+}
+
 .filter-active::after {
   background-color: rgb(255, 82, 82);
   border-radius: 50%;

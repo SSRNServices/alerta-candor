@@ -661,7 +661,7 @@
                       </span>
                     </td>
                     <td class="text-no-wrap">
-                      <span class="label">
+                      <span class="label label-status">
                         {{ props.item.status | capitalize }}
                       </span>
                     </td>
@@ -948,7 +948,7 @@ export default {
     getTagColor(tag) {
       const map = this.$store.getters['tags/tagMap'] || {}
       const meta = tag ? map[String(tag).toLowerCase()] : null
-      return (meta && meta.color) ? meta.color : '#6B7280'
+      return (meta && meta.color) ? meta.color : '#9E9E9E'
     },
     loadIncident() {
       return this.$store.dispatch('incidents/getIncident', this.id).catch(() => {})
@@ -1237,14 +1237,15 @@ export default {
 
 .alert-tag-pill {
   display: inline-block;
-  padding: 2px 8px;
+  height: 20px;
+  line-height: 20px;
+  padding: 0 7px;
   margin: 1px 3px 1px 0;
   border-radius: 3px;
   font-size: 11px;
-  font-weight: 600;
-  line-height: 15px;
+  font-weight: 500;
   color: #FFFFFF;
-  background-color: #6B7280;
+  background-color: #9E9E9E;
   white-space: nowrap;
 }
 

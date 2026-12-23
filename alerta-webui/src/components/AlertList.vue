@@ -73,7 +73,6 @@
             >
               <span
                 :class="['label', 'label-' + props.item.severity.toLowerCase()]"
-                :style="fontStyle"
               >
                 {{ props.item.severity | capitalize }}
               </span>
@@ -115,11 +114,9 @@
               v-if="col == 'status'"
             >
               <span
-                class="label"
-                :style="fontStyle"
+                class="label label-status"
               >
                 {{ props.item.status | capitalize }}
-
               </span>
               <span
                 v-if="showNotesIcon"
@@ -559,11 +556,10 @@ export default {
       )
     },
     fontStyle() {
-      const font = this.$store.getters.getPreference('font')
       return {
-        'font-family': font['font-family'],
-        'font-size': font['font-size'],
-        'font-weight': font['font-weight']
+        'font-family': 'Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+        'font-size': '13px',
+        'font-weight': 400
       }
     },
     fontSize() {
@@ -655,7 +651,7 @@ export default {
     },
     getTagColor(tag) {
       const meta = this.getTagMeta(tag)
-      return (meta && meta.color) ? meta.color : '#6B7280'
+      return (meta && meta.color) ? meta.color : '#9E9E9E'
     },
     getTagTooltip(tag) {
       const meta = this.getTagMeta(tag)
@@ -890,8 +886,20 @@ export default {
   height: 34px !important;
 }
 
+.alert-table .v-table thead th {
+  color: #616161 !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+}
+
 .alert-table .v-table tbody td {
   border-top: 1px solid #EEEEEE;
+  color: #212121;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.4;
 }
 
 .alert-table .v-table tbody tr.row-last-mile td {
@@ -935,14 +943,15 @@ div.select-box {
 
 .candor-tag-pill {
   display: inline-block;
-  padding: 2px 8px;
+  height: 20px;
+  line-height: 20px;
+  padding: 0 7px;
   margin: 1px 3px 1px 0;
   border-radius: 3px;
   font-size: 11px;
-  font-weight: 600;
-  line-height: 15px;
+  font-weight: 500;
   color: #FFFFFF;
-  background-color: #6B7280;
+  background-color: #9E9E9E;
   white-space: nowrap;
   cursor: pointer;
   transition: filter 0.12s ease;
@@ -953,16 +962,24 @@ div.select-box {
 }
 
 .label {
-  font-weight: bold;
-  line-height: 14px;
-  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  height: 20px;
+  line-height: 20px;
+  color: #FFFFFF;
   text-shadow: none;
   white-space: nowrap;
-  vertical-align: baseline;
-  background-color: #6B7280;
-  padding: 2px 6px 2px;
+  vertical-align: middle;
+  background-color: #9E9E9E;
+  padding: 0 8px;
   border-radius: 3px;
   display: inline-block;
+}
+
+.label-status {
+  background-color: #9E9E9E;
+  color: #FFFFFF;
+  font-weight: 500;
 }
 
 .label-critical {
@@ -977,7 +994,7 @@ div.select-box {
 
 .label-minor {
   background-color: #EAB308;
-  color: #1A1A1A;
+  color: #212121;
 }
 
 .label-warning {

@@ -945,6 +945,43 @@ export default {
 
 @import "./assets/css/fonts.css";
 
+body,
+.v-application,
+.application,
+table,
+th,
+td,
+.v-data-table,
+.v-chip,
+.v-btn,
+.v-tabs {
+  font-family: 'Roboto', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body,
+.v-application,
+.application {
+  color: #212121;
+}
+
+table.v-table thead th,
+.v-data-table table thead th {
+  color: #616161 !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em !important;
+  text-transform: none !important;
+}
+
+table.v-table tbody td,
+.v-data-table table tbody td {
+  color: #212121;
+  font-size: 13px;
+  font-weight: 400;
+}
+
 .toolbar-title {
   color: inherit;
   text-decoration: inherit;
@@ -974,10 +1011,10 @@ export default {
 }
 
 .alerta-wordmark {
-  font-family: Georgia, 'Times New Roman', serif;
-  font-weight: 700;
-  font-style: italic;
-  font-size: 22px;
+  font-family: Georgia, 'Times New Roman', serif !important;
+  font-weight: 700 !important;
+  font-style: italic !important;
+  font-size: 22px !important;
   letter-spacing: 0.5px;
   color: #1F2937;
   line-height: 1;
@@ -1006,16 +1043,23 @@ export default {
 }
 
 .label {
-  font-weight: bold;
-  line-height: 14px;
-  color: #ffffff;
+  font-size: 11px;
+  font-weight: 600;
+  height: 20px;
+  line-height: 20px;
+  color: #FFFFFF;
   text-shadow: none;
   white-space: nowrap;
-  vertical-align: baseline;
-  background-color: #6B7280;
-  padding: 2px 6px 2px;
+  vertical-align: middle;
+  background-color: #9E9E9E;
+  padding: 0 8px;
   border-radius: 3px;
   display: inline-block;
+}
+.label-status {
+  background-color: #9E9E9E;
+  color: #FFFFFF;
+  font-weight: 500;
 }
 .label-critical {
   background-color: #D32F2F;
@@ -1027,7 +1071,7 @@ export default {
 }
 .label-minor {
   background-color: #EAB308;
-  color: #1A1A1A;
+  color: #212121;
 }
 .label-warning {
   background-color: #3B82F6;
