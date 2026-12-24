@@ -614,8 +614,8 @@ export default {
           icon: 'mdi-view-dashboard-outline',
           text: i18n.t('Dashboard'),
           path: '/dashboard',
-          perms: 'read:alerts',
-          show: true
+          perms: 'admin',
+          show: adminOnly
         },
         {
           icon: 'list',

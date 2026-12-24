@@ -179,6 +179,17 @@ export default {
     }
   },
   methods: {
+    redirectAfterLogin() {
+      const target = this.$route.query.redirect
+      const isAdmin = this.$store.getters['auth/isAdmin']
+      if (target && typeof target === 'string') {
+        if (!isAdmin && (target === '/' || target.startsWith('/dashboard'))) {
+          return '/alerts'
+        }
+        return target
+      }
+      return '/alerts'
+    },
     login() {
       this.error = null
       let credentials = {
@@ -187,7 +198,7 @@ export default {
       }
       this.$store
         .dispatch('auth/login', credentials)
-        .then(() => this.$router.push({ path: this.$route.query.redirect || '/' }))
+        .then(() => this.$router.push({ path: this.redirectAfterLogin() }))
         .catch(error => {
           this.error = (error.response && error.response.data && error.response.data.message)
             ? error.response.data.message
@@ -199,7 +210,7 @@ export default {
         this.message = `Authenticating with ${this.authProvider} ...`
         this.$store
           .dispatch('auth/authenticate', this.$config.provider)
-          .then(() => this.$router.push({ path: this.$route.query.redirect || '/' }))
+          .then(() => this.$router.push({ path: this.redirectAfterLogin() }))
           .catch(error => {
             this.error = (error.response && error.response.data && error.response.data.message)
               ? error.response.data.message
@@ -217,7 +228,7 @@ export default {
           if (event.data && event.data.status && event.data.status === 'ok' && event.data.token) {
             this.$store
               .dispatch('auth/setToken', event.data)
-              .then(() => this.$router.push({ path: this.$route.query.redirect || '/' }))
+              .then(() => this.$router.push({ path: this.redirectAfterLogin() }))
               .catch(error => {
                 this.error = (error.response && error.response.data && error.response.data.message)
                   ? error.response.data.message

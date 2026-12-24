@@ -778,7 +778,9 @@ export default {
     this.loadFilterFromHash()
     this.searchText = this.$store.state.incidents.filter.q || ''
     this.fetchIncidents()
-    this.$store.dispatch('users/getUsers').catch(() => {})
+    if (this.$store.getters['auth/isAdmin']) {
+      this.$store.dispatch('users/getUsers').catch(() => {})
+    }
     this.tickTimer = setInterval(() => {
       this.nowTick = Date.now()
     }, 1000)

@@ -14,10 +14,14 @@ export function createRouter(basePath): VueRouter {
     base: basePath || process.env.BASE_URL,
     routes: [
       {
+        path: '/',
+        redirect: '/alerts'
+      },
+      {
         path: '/dashboard',
         name: 'dashboard',
         component: () => import(/* webpackChunkName: 'user' */ './views/Dashboard.vue'),
-        meta: {title: 'Dashboard', requiresAuth: true}
+        meta: {title: 'Dashboard', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/alerts',
@@ -206,12 +210,14 @@ export function createRouter(basePath): VueRouter {
         return
       }
       if (requiresAdmin && !store.getters['auth/isAdmin']) {
-        store.dispatch('notifications/showSnackbar', {
-          type: 'warning',
-          text: 'Access restricted to administrators',
-          action: 'OK',
-          timeout: 4000
-        })
+        if (to.path !== '/' && to.path !== '/dashboard') {
+          store.dispatch('notifications/showSnackbar', {
+            type: 'warning',
+            text: 'Access restricted to administrators',
+            action: 'OK',
+            timeout: 4000
+          })
+        }
         next({path: '/alerts'})
         return
       }
