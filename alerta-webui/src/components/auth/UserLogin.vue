@@ -49,27 +49,12 @@
             block
             color="primary"
             type="submit"
+            :disabled="!canSubmit || isLoading"
+            :loading="isLoading"
           >
             {{ $t('LogIn') }}
           </v-btn>
         </v-form>
-        <div class="text-xs-center">
-          <v-btn
-            flat
-            color="primary"
-            to="/signup"
-            :disabled="!signupEnabled"
-          >
-            {{ $t('CreateAccount') }}
-          </v-btn>
-          <v-btn
-            flat
-            color="primary"
-            to="/forgot"
-          >
-            {{ $t('ForgotPassword') }}
-          </v-btn>
-        </div>
       </v-flex>
 
       <v-flex
@@ -157,7 +142,8 @@ export default {
     password: null,
     showPassword: false,
     message: null,
-    error: null
+    error: null,
+    isLoading: false
   }),
   computed: {
     isBasicAuth() {
@@ -167,8 +153,8 @@ export default {
       let providers = this.$store.getters['auth/getOptions']['providers']
       return providers[this.$config.provider] ? providers[this.$config.provider].name : null
     },
-    signupEnabled() {
-      return this.$store.getters.getConfig('signup_enabled')
+    canSubmit() {
+      return (this.username || '').trim().length >= 8 && (this.password || '').length >= 8
     }
   },
   created() {
@@ -191,7 +177,11 @@ export default {
       return '/alerts'
     },
     login() {
+      if (!this.canSubmit || this.isLoading) {
+        return
+      }
       this.error = null
+      this.isLoading = true
       let credentials = {
         username: this.username,
         password: this.password
@@ -203,6 +193,9 @@ export default {
           this.error = (error.response && error.response.data && error.response.data.message)
             ? error.response.data.message
             : 'Authentication failed. Please check your credentials.'
+        })
+        .finally(() => {
+          this.isLoading = false
         })
     },
     authenticate() {

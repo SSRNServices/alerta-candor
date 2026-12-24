@@ -153,9 +153,7 @@ export function createRouter(basePath): VueRouter {
       },
       {
         path: '/signup',
-        name: 'signup',
-        component: () => import(/* webpackChunkName: 'auth' */ './views/Signup.vue'),
-        meta: {title: 'Sign Up'}
+        redirect: '/login'
       },
       {
         path: '/confirm/:token',
@@ -165,9 +163,7 @@ export function createRouter(basePath): VueRouter {
       },
       {
         path: '/forgot',
-        name: 'forgot',
-        component: () => import(/* webpackChunkName: 'auth' */ './views/Forgot.vue'),
-        meta: {title: 'Forgot Password'}
+        redirect: '/login'
       },
       {
         path: '/reset/:token',
