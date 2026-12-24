@@ -1,37 +1,22 @@
 <template>
-  <v-container
-    grid-list-sm
-    fill-height
-  >
-    <v-layout
-      align-center
-      row
-      wrap
-    >
-      <v-flex
-        xs12
-        sm8
-        offset-xs0
-        offset-sm2
-      >
-        <p class="text-xs-center headline font-weight-medium">
-          {{ $t('LoggedOut') }}
-        </p>
-      </v-flex>
-      <v-flex
-        xs12
-        sm8
-        offset-xs0
-        offset-sm2
-      />
-    </v-layout>
-  </v-container>
+  <div />
 </template>
 
 <script>
 export default {
-
+  name: 'UserLogout',
+  created() {
+    if (this.$store.getters['auth/isLoggedIn']) {
+      this.$store.dispatch('clearUserPrefs')
+      this.$store
+        .dispatch('auth/logout')
+        .catch(() => {})
+        .finally(() => {
+          this.$router.replace({ path: '/login', query: { loggedOut: '1' } }).catch(() => {})
+        })
+    } else {
+      this.$router.replace({ path: '/login', query: { loggedOut: '1' } }).catch(() => {})
+    }
+  }
 }
 </script>
-
-<style></style>

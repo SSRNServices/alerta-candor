@@ -15,6 +15,14 @@
         offset-xs0
         offset-sm2
       >
+        <v-alert
+          :value="showLoggedOutBanner"
+          type="success"
+          outline
+          class="mb-3"
+        >
+          {{ $t('LoggedOut') }}
+        </v-alert>
         <p class="text-xs-center headline font-weight-medium">
           {{ $t('LoginToContinue') }}
         </p>
@@ -143,7 +151,9 @@ export default {
     showPassword: false,
     message: null,
     error: null,
-    isLoading: false
+    isLoading: false,
+    showLoggedOutBanner: false,
+    loggedOutTimer: null
   }),
   computed: {
     isBasicAuth() {
@@ -157,14 +167,41 @@ export default {
       return (this.username || '').trim().length >= 8 && (this.password || '').length >= 8
     }
   },
+  watch: {
+    '$route.query.loggedOut'(val) {
+      if (val === '1') {
+        this.triggerLoggedOutBanner()
+      }
+    }
+  },
   created() {
+    if (this.$route.query.loggedOut === '1') {
+      this.triggerLoggedOutBanner()
+    }
     if (this.$config.provider == 'saml2') {
       this.authenticateUsingSAML()
     } else if (this.authProvider) {
       this.authenticate()
     }
   },
+  beforeDestroy() {
+    if (this.loggedOutTimer) {
+      clearTimeout(this.loggedOutTimer)
+      this.loggedOutTimer = null
+    }
+  },
   methods: {
+    triggerLoggedOutBanner() {
+      this.showLoggedOutBanner = true
+      if (this.loggedOutTimer) {
+        clearTimeout(this.loggedOutTimer)
+      }
+      this.loggedOutTimer = setTimeout(() => {
+        this.showLoggedOutBanner = false
+        this.loggedOutTimer = null
+      }, 3000)
+      this.$router.replace({ path: '/login', query: {} }).catch(() => {})
+    },
     redirectAfterLogin() {
       const target = this.$route.query.redirect
       const isAdmin = this.$store.getters['auth/isAdmin']

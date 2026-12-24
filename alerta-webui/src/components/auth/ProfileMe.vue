@@ -227,7 +227,7 @@ export default {
       this.$store
         .dispatch('auth/logout')
         .then(response => {
-          if (response.data.logoutUrl) {
+          if (response && response.data && response.data.logoutUrl) {
             let redirectUrl =
               (this.$config.provider == 'keycloak'
                 ? 'redirect_uri='
@@ -236,8 +236,11 @@ export default {
               '/logout'
             window.location.href = response.data.logoutUrl + '?' + redirectUrl
           } else {
-            this.$router.push({ name: 'logout' })
+            this.$router.replace({ path: '/login', query: { loggedOut: '1' } }).catch(() => {})
           }
+        })
+        .catch(() => {
+          this.$router.replace({ path: '/login', query: { loggedOut: '1' } }).catch(() => {})
         })
       this.close()
     },
