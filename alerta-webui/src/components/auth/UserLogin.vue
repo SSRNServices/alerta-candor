@@ -164,7 +164,7 @@ export default {
       return providers[this.$config.provider] ? providers[this.$config.provider].name : null
     },
     canSubmit() {
-      return (this.username || '').trim().length >= 8 && (this.password || '').length >= 8
+      return (this.username || '').trim().length >= 5 && (this.password || '').length >= 5
     }
   },
   watch: {
