@@ -42,7 +42,7 @@ def create_heartbeat():
 
 @api.route('/heartbeat/<heartbeat_id>', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_heartbeats)
+@permission(Scope.admin)
 @jsonp
 def get_heartbeat(heartbeat_id):
     customer = g.get('customer', None)
@@ -56,7 +56,7 @@ def get_heartbeat(heartbeat_id):
 
 @api.route('/heartbeats', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_heartbeats)
+@permission(Scope.admin)
 @jsonp
 def list_heartbeats():
     query = qb.heartbeats.from_params(request.args, customers=g.customers)
@@ -90,7 +90,7 @@ def list_heartbeats():
 
 @api.route('/heartbeat/<heartbeat_id>', methods=['OPTIONS', 'DELETE'])
 @cross_origin()
-@permission(Scope.write_heartbeats)
+@permission(Scope.admin)
 @jsonp
 def delete_heartbeat(heartbeat_id):
     customer = g.get('customer', None)

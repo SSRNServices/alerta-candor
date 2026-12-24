@@ -113,7 +113,7 @@ def _get_live_tag_counts():
 
 @api.route('/tags', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_alerts)
+@permission(Scope.admin)
 @jsonp
 def list_managed_tags():
     definitions = db.get_tag_definitions() or []
@@ -148,7 +148,7 @@ def list_managed_tags():
 
 @api.route('/tags/reapply', methods=['OPTIONS', 'POST'])
 @cross_origin()
-@permission(Scope.write_alerts)
+@permission(Scope.admin)
 @jsonp
 def reapply_managed_tag_rules():
     updated_alerts = reapply_tag_rules()
@@ -169,7 +169,7 @@ def reapply_managed_tag_rules():
 @api.route('/tag', methods=['OPTIONS', 'POST'])
 @api.route('/tags', methods=['POST'])
 @cross_origin()
-@permission(Scope.write_alerts)
+@permission(Scope.admin)
 @jsonp
 def create_managed_tag():
     data = request.get_json(silent=True) or {}
@@ -221,7 +221,7 @@ def create_managed_tag():
 
 @api.route('/tag/<path:tag_name>', methods=['OPTIONS', 'PUT'])
 @cross_origin()
-@permission(Scope.write_alerts)
+@permission(Scope.admin)
 @jsonp
 def update_managed_tag(tag_name):
     old_name = unquote(tag_name).strip()
@@ -301,7 +301,7 @@ def update_managed_tag(tag_name):
 
 @api.route('/tag/<path:tag_name>', methods=['OPTIONS', 'DELETE'])
 @cross_origin()
-@permission(Scope.write_alerts)
+@permission(Scope.admin)
 @jsonp
 def delete_managed_tag(tag_name):
     target_name = unquote(tag_name).strip()

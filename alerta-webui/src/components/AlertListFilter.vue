@@ -374,7 +374,10 @@ export default {
       return this.$store.getters['alerts/groups']
     },
     currentTags() {
-      return this.$store.getters['tags/tagNames']
+      if (this.$store.getters['auth/isAdmin']) {
+        return this.$store.getters['tags/tagNames']
+      }
+      return this.$store.getters['alerts/tags'] || []
     },
     filterText: {
       get() {
@@ -497,7 +500,11 @@ export default {
       this.$store.dispatch('alerts/getGroups')
     },
     getTags() {
-      this.$store.dispatch('tags/getTags').catch(() => {})
+      if (this.$store.getters['auth/isAdmin']) {
+        this.$store.dispatch('tags/getTags').catch(() => {})
+      } else {
+        this.$store.dispatch('alerts/getTags').catch(() => {})
+      }
     },
     getDateRange(from, to) {
       let t1 = moment.unix(from).utc()

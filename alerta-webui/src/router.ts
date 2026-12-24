@@ -58,61 +58,65 @@ export function createRouter(basePath): VueRouter {
         path: '/heartbeats',
         name: 'heartbeats',
         component: () => import(/* webpackChunkName: 'user' */ './views/Heartbeats.vue'),
-        meta: {title: 'Heartbeats', requiresAuth: true}
+        meta: {title: 'Heartbeats', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/users',
         name: 'users',
         component: () => import(/* webpackChunkName: 'admin' */ './views/Users.vue'),
-        meta: {title: 'Users', requiresAuth: true}
+        meta: {title: 'Users', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/groups',
         name: 'groups',
         component: () => import(/* webpackChunkName: 'admin' */ './views/Groups.vue'),
-        meta: {title: 'Groups', requiresAuth: true}
+        meta: {title: 'Groups', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/tags',
         name: 'tags',
         component: () => import(/* webpackChunkName: 'user' */ './views/Tags.vue'),
-        meta: {title: 'Tags', requiresAuth: true}
+        meta: {title: 'Tags', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/customers',
         name: 'customers',
         component: () => import(/* webpackChunkName: 'admin' */ './views/Customers.vue'),
-        meta: {title: 'Customers', requiresAuth: true}
+        meta: {title: 'Customers', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/blackouts',
         name: 'blackouts',
         component: () => import(/* webpackChunkName: 'user' */ './views/Blackouts.vue'),
-        meta: {title: 'Blackouts', requiresAuth: true}
+        meta: {title: 'Blackouts', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/perms',
         name: 'perms',
         component: () => import(/* webpackChunkName: 'admin' */ './views/Perms.vue'),
-        meta: {title: 'Permissions', requiresAuth: true}
+        meta: {title: 'Permissions', requiresAuth: true, requiresAdmin: true}
+      },
+      {
+        path: '/permissions',
+        redirect: '/perms'
       },
       {
         path: '/keys',
         name: 'apiKeys',
         component: () => import(/* webpackChunkName: 'user' */ './views/ApiKeys.vue'),
-        meta: {title: 'API Keys', requiresAuth: true}
+        meta: {title: 'API Keys', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/reports',
         name: 'reports',
         component: () => import(/* webpackChunkName: 'user' */ './views/Reports.vue'),
-        meta: {title: 'Reports', requiresAuth: true}
+        meta: {title: 'Reports', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/plugins',
         name: 'plugins',
         component: () => import(/* webpackChunkName: 'admin' */ './views/Plugins.vue'),
-        meta: {title: 'Plugins', requiresAuth: true}
+        meta: {title: 'Plugins', requiresAuth: true, requiresAdmin: true}
       },
       {
         path: '/profile',
@@ -186,20 +190,33 @@ export function createRouter(basePath): VueRouter {
     ]
   } as RouterOptions)
 
-  // redirect users not logged in to /login if authentication enabled
+  // redirect users not logged in to /login if authentication enabled;
+  // redirect non-admin users away from admin-only routes
   router.beforeEach((to, from, next) => {
-    if (store.getters.getConfig('auth_required') && to.matched.some(record => record.meta.requiresAuth)) {
+    const authRequired = store.getters.getConfig('auth_required')
+    const requiresAuth = to.matched.some(record => record.meta.requiresAuth)
+    const requiresAdmin = to.matched.some(record => record.meta.requiresAdmin)
+
+    if (authRequired && requiresAuth) {
       if (!store.getters['auth/isLoggedIn'] && !store.getters.getConfig('allow_readonly')) {
         next({
           path: '/login',
           query: {redirect: to.fullPath}
         })
-      } else {
-        next()
+        return
       }
-    } else {
-      next()
+      if (requiresAdmin && !store.getters['auth/isAdmin']) {
+        store.dispatch('notifications/showSnackbar', {
+          type: 'warning',
+          text: 'Access restricted to administrators',
+          action: 'OK',
+          timeout: 4000
+        })
+        next({path: '/alerts'})
+        return
+      }
     }
+    next()
   })
 
   router.afterEach(to => {

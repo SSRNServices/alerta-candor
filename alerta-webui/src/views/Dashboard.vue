@@ -638,8 +638,11 @@
             <template #controls>
               <span
                 class="noc-blackout-badge"
-                :class="{'noc-blackout-badge--active': pipelineHealth.activeBlackouts > 0}"
-                @click="$router.push('/blackouts')"
+                :class="{
+                  'noc-blackout-badge--active': pipelineHealth.activeBlackouts > 0,
+                  'noc-blackout-badge--readonly': !isAdmin
+                }"
+                @click="isAdmin && $router.push('/blackouts')"
               >
                 <v-icon
                   size="12"
@@ -687,6 +690,7 @@
                 <div class="noc-health-heading">
                   <span>Poller Heartbeats</span>
                   <router-link
+                    v-if="isAdmin"
                     to="/heartbeats"
                     class="noc-health-link"
                   >
@@ -733,6 +737,7 @@
                 <div class="noc-health-heading">
                   <span>Notification Plugins</span>
                   <router-link
+                    v-if="isAdmin"
                     to="/plugins"
                     class="noc-health-link"
                   >
@@ -753,9 +758,9 @@
                     v-for="p in plugins"
                     :key="p.name"
                     class="noc-plugin-pill"
-                    :class="pluginPillClass(p)"
+                    :class="[pluginPillClass(p), {'noc-plugin-pill--readonly': !isAdmin}]"
                     :title="pluginTooltip(p)"
-                    @click="$router.push('/plugins')"
+                    @click="isAdmin && $router.push('/plugins')"
                   >
                     <span
                       class="noc-status-dot"
@@ -953,6 +958,9 @@ export default Vue.extend({
   computed: {
     globalRefresh(): boolean {
       return this.$store.state.refresh
+    },
+    isAdmin(): boolean {
+      return Boolean(this.$store.getters['auth/isAdmin'])
     },
     meta(): any {
       return this.metrics.meta
@@ -2689,6 +2697,11 @@ export default Vue.extend({
   background: #F8FAFC;
   color: #475569;
   cursor: pointer;
+}
+
+.noc-blackout-badge--readonly,
+.noc-plugin-pill--readonly {
+  cursor: default;
 }
 
 .noc-blackout-badge--active {

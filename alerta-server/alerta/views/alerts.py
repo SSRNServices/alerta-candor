@@ -405,7 +405,7 @@ def get_counts():
 @api.route('/alerts/top10/count', methods=['OPTIONS', 'GET'])
 @api.route('/alerts/topn/count', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_alerts)
+@permission(Scope.admin)
 @timer(count_timer)
 @jsonp
 def get_topn_count():
@@ -432,7 +432,7 @@ def get_topn_count():
 @api.route('/alerts/top10/flapping', methods=['OPTIONS', 'GET'])
 @api.route('/alerts/topn/flapping', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_alerts)
+@permission(Scope.admin)
 @timer(count_timer)
 @jsonp
 def get_topn_flapping():
@@ -459,7 +459,7 @@ def get_topn_flapping():
 @api.route('/alerts/top10/standing', methods=['OPTIONS', 'GET'])
 @api.route('/alerts/topn/standing', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_alerts)
+@permission(Scope.admin)
 @timer(count_timer)
 @jsonp
 def get_topn_standing():

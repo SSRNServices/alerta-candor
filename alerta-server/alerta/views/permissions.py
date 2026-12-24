@@ -15,7 +15,7 @@ from . import api
 
 @api.route('/perm', methods=['OPTIONS', 'POST'])
 @cross_origin()
-@permission(Scope.admin_perms)
+@permission(Scope.admin)
 @jsonp
 def create_perm():
     try:
@@ -51,7 +51,7 @@ def create_perm():
 
 @api.route('/perm/<perm_id>', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_perms)
+@permission(Scope.admin)
 @jsonp
 def get_perm(perm_id):
     perm = Permission.find_by_id(perm_id)
@@ -64,7 +64,7 @@ def get_perm(perm_id):
 
 @api.route('/perms', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_perms)
+@permission(Scope.admin)
 @jsonp
 def list_perms():
 
@@ -131,7 +131,7 @@ def list_perms():
 
 @api.route('/perm/<perm_id>', methods=['OPTIONS', 'PUT'])
 @cross_origin()
-@permission(Scope.admin_perms)
+@permission(Scope.admin)
 @jsonp
 def update_perm(perm_id):
     if not request.json:
@@ -158,7 +158,7 @@ def update_perm(perm_id):
 
 @api.route('/perm/<perm_id>', methods=['OPTIONS', 'DELETE'])
 @cross_origin()
-@permission(Scope.admin_perms)
+@permission(Scope.admin)
 @jsonp
 def delete_perm(perm_id):
     perm = Permission.find_by_id(perm_id)
@@ -177,7 +177,7 @@ def delete_perm(perm_id):
 
 @api.route('/scopes', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_perms)
+@permission(Scope.admin)
 @jsonp
 def list_scopes():
     scopes = Scope.find_all()

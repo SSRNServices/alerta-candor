@@ -927,8 +927,10 @@ export default {
   },
   created() {
     this.loadIncident()
-    this.$store.dispatch('users/getUsers').catch(() => {})
-    this.$store.dispatch('tags/getTags').catch(() => {})
+    if (this.$store.getters['auth/isAdmin']) {
+      this.$store.dispatch('users/getUsers').catch(() => {})
+      this.$store.dispatch('tags/getTags').catch(() => {})
+    }
     window.addEventListener('keydown', this.handleEscape)
   },
   beforeDestroy() {

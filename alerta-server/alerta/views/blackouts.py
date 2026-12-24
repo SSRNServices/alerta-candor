@@ -16,7 +16,7 @@ from . import api
 
 @api.route('/blackout', methods=['OPTIONS', 'POST'])
 @cross_origin()
-@permission(Scope.write_blackouts)
+@permission(Scope.admin)
 @jsonp
 def create_blackout():
     try:
@@ -47,7 +47,7 @@ def create_blackout():
 
 @api.route('/blackout/<blackout_id>', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_blackouts)
+@permission(Scope.admin)
 @jsonp
 def get_blackout(blackout_id):
     blackout = Blackout.find_by_id(blackout_id)
@@ -60,7 +60,7 @@ def get_blackout(blackout_id):
 
 @api.route('/blackouts', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_blackouts)
+@permission(Scope.admin)
 @jsonp
 def list_blackouts():
     query = qb.blackouts.from_params(request.args, customers=g.customers)
@@ -93,7 +93,7 @@ def list_blackouts():
 
 @api.route('/blackout/<blackout_id>', methods=['OPTIONS', 'PUT'])
 @cross_origin()
-@permission(Scope.write_blackouts)
+@permission(Scope.admin)
 @jsonp
 def update_blackout(blackout_id):
     if not request.json:
@@ -126,7 +126,7 @@ def update_blackout(blackout_id):
 
 @api.route('/blackout/<blackout_id>', methods=['OPTIONS', 'DELETE'])
 @cross_origin()
-@permission(Scope.write_blackouts)
+@permission(Scope.admin)
 @jsonp
 def delete_blackout(blackout_id):
     customer = g.get('customer', None)

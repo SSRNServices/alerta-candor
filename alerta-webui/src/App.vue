@@ -608,6 +608,7 @@ export default {
   }),
   computed: {
     items() {
+      const adminOnly = this.isAdmin
       return [
         {
           icon: 'mdi-view-dashboard-outline',
@@ -641,71 +642,71 @@ export default {
           icon: 'timer',
           text: i18n.t('Heartbeats'),
           path: '/heartbeats',
-          perms: 'read:heartbeats',
-          show: true
+          perms: 'admin',
+          show: adminOnly
         },
         {
           icon: 'person',
           text: i18n.t('Users'),
           path: '/users',
           perms: 'admin:users',
-          show: true
+          show: adminOnly
         },
         {
           icon: 'people',
           text: i18n.t('Groups'),
           path: '/groups',
-          perms: 'read:groups',
-          show: this.$config.provider == 'basic'
+          perms: 'admin',
+          show: adminOnly && this.$config.provider == 'basic'
         },
         {
           icon: 'mdi-tag-multiple',
           text: i18n.t('Tags'),
           path: '/tags',
-          perms: 'read:alerts',
-          show: true
+          perms: 'admin',
+          show: adminOnly
         },
         {
           icon: 'domain',
           text: i18n.t('Customers'),
           path: '/customers',
-          perms: 'read:customers',
-          show: this.$config.customer_views
+          perms: 'admin',
+          show: adminOnly && this.$config.customer_views
         },
         {
           icon: 'notifications_off',
           text: i18n.t('Blackouts'),
           path: '/blackouts',
-          perms: 'read:blackouts',
-          show: true
+          perms: 'admin',
+          show: adminOnly
         },
         {
           icon: 'security',
           text: i18n.t('Permissions'),
           path: '/perms',
-          perms: 'read:perms',
-          show: true
+          perms: 'admin',
+          show: adminOnly
         },
         {
           icon: 'vpn_key',
           text: i18n.t('APIKeys'),
           path: '/keys',
-          perms: 'read:keys',
-          show: this.isLoggedIn || !this.isAuthRequired
+          perms: 'admin',
+          show: adminOnly
         },
         {
           icon: 'assessment',
           text: i18n.t('Reports'),
           path: '/reports',
-          perms: 'read:alerts',
-          show: true
+          perms: 'admin',
+          show: adminOnly
         },
         {
           icon: 'mdi-puzzle',
           text: i18n.t('Plugins'),
           path: '/plugins',
           perms: 'admin',
-          show: true
+          show: adminOnly
         },
         { divider: true},
         {
@@ -754,6 +755,9 @@ export default {
     },
     isLoggedIn() {
       return this.$store.getters['auth/isLoggedIn']
+    },
+    isAdmin() {
+      return this.$store.getters['auth/isAdmin']
     },
     isAuthRequired() {
       return this.$config.auth_required

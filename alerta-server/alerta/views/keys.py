@@ -17,7 +17,7 @@ from . import api
 
 @api.route('/key', methods=['OPTIONS', 'POST'])
 @cross_origin()
-@permission(Scope.write_keys)
+@permission(Scope.admin)
 @jsonp
 def create_key():
     try:
@@ -56,7 +56,7 @@ def create_key():
 
 @api.route('/key/<path:key>', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_keys)
+@permission(Scope.admin)
 @jsonp
 def get_key(key):
     if not current_app.config['AUTH_REQUIRED']:
@@ -75,7 +75,7 @@ def get_key(key):
 
 @api.route('/keys', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_keys)
+@permission(Scope.admin)
 @jsonp
 def list_keys():
     query = qb.keys.from_params(request.args, customers=g.customers)
@@ -115,7 +115,7 @@ def list_keys():
 
 @api.route('/key/<path:key>', methods=['OPTIONS', 'PUT'])
 @cross_origin()
-@permission(Scope.write_keys)
+@permission(Scope.admin)
 @jsonp
 def update_key(key):
     if not request.json:
@@ -151,7 +151,7 @@ def update_key(key):
 
 @api.route('/key/<path:key>', methods=['OPTIONS', 'DELETE'])
 @cross_origin()
-@permission(Scope.admin_keys)
+@permission(Scope.admin)
 @jsonp
 def delete_key(key):
     key = ApiKey.find_by_id(key)

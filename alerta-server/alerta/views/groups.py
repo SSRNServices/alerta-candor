@@ -40,7 +40,7 @@ def create_group():
 
 @api.route('/group/<group_id>', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_groups)
+@permission(Scope.admin)
 @jsonp
 def get_group(group_id):
     group = Group.find_by_id(group_id)
@@ -53,7 +53,7 @@ def get_group(group_id):
 
 @api.route('/group/<group_id>/users', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_groups)
+@permission(Scope.admin)
 @jsonp
 def get_group_users(group_id):
     if not Group.find_by_id(group_id):
@@ -77,7 +77,7 @@ def get_group_users(group_id):
 
 @api.route('/groups', methods=['OPTIONS', 'GET'])
 @cross_origin()
-@permission(Scope.read_groups)
+@permission(Scope.admin)
 @jsonp
 def list_groups():
     query = qb.groups.from_params(request.args)

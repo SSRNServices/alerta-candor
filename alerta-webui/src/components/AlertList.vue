@@ -638,7 +638,11 @@ export default {
     }
   },
   created() {
-    this.$store.dispatch('tags/getTags').catch(() => {})
+    if (this.$store.getters['auth/isAdmin']) {
+      this.$store.dispatch('tags/getTags').catch(() => {})
+    } else {
+      this.$store.dispatch('alerts/getTags').catch(() => {})
+    }
   },
   beforeDestroy() {
     this.$store.dispatch('alerts/updateSelected', [])
