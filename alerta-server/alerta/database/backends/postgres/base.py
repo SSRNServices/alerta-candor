@@ -979,6 +979,21 @@ class Backend(Database):
         conn.commit()
         return len(updates)
 
+    def replace_tags_on_alerts(self, updates):
+        if not updates:
+            return 0
+        sql_update = """
+            UPDATE alerts
+               SET tags = %(new_tags)s
+             WHERE id = %(id)s
+        """
+        conn = self.get_db()
+        cursor = conn.cursor()
+        for alert_id, new_tags in updates:
+            cursor.execute(sql_update, {'id': alert_id, 'new_tags': list(new_tags)})
+        conn.commit()
+        return len(updates)
+
     # BLACKOUTS
 
     def create_blackout(self, blackout):

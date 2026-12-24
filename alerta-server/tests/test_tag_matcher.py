@@ -5,15 +5,19 @@ from unittest.mock import patch
 from alerta.utils.tag_matcher import (
     _compile_patterns,
     apply_tag_rules_to_alert,
+    extract_canonical_hostname,
     invalidate_tag_matcher_cache,
     match_tags_for_alert,
+    reapply_tag_rules,
 )
 
 
-def _make_alert(origin='', resource='', group='High/Low', attributes=None, tags=None):
+def _make_alert(origin='', resource='', text='', group='High/Low', attributes=None, tags=None, alert_id='a1'):
     return SimpleNamespace(
+        id=alert_id,
         origin=origin,
         resource=resource,
+        text=text,
         group=group,
         attributes=attributes or {},
         tags=list(tags or []),
@@ -84,13 +88,50 @@ class TagMatcherTestCase(unittest.TestCase):
             [],
         )
 
-    def test_resource_prefix_matches_when_origin_differs(self):
+    def test_canonical_hostname_falls_back_from_cacti_thold_poller(self):
         rules = [
             ('Delhi NCR', _compile_patterns(['DMART'])),
             ('Delhi East', _compile_patterns(['MAR', 'MART'])),
         ]
-        alert = _make_alert(origin='snmp-trap', resource='DMART:XGigabitEthernet0/0/3')
+        alert = _make_alert(origin='cacti-thold-poller', resource='DMART:XGigabitEthernet0/0/3')
+        self.assertEqual(extract_canonical_hostname(alert), 'DMART')
         self.assertEqual(match_tags_for_alert(alert, rules=rules), ['Delhi NCR'])
+
+    def test_non_generic_origin_takes_precedence_over_resource(self):
+        rules = [
+            ('Delhi NCR', _compile_patterns(['DMART'])),
+        ]
+        alert = _make_alert(origin='OTHER-HOST', resource='DMART:XGigabitEthernet0/0/3')
+        self.assertEqual(extract_canonical_hostname(alert), 'OTHER-HOST')
+        self.assertEqual(match_tags_for_alert(alert, rules=rules), [])
+
+    def test_delhi_ncr_devices_do_not_match_delhi_east_from_description_or_interface(self):
+        rules = [
+            ('Delhi NCR', _compile_patterns(['DECATHLON', 'OM-TOWER', 'MALAKPUR'])),
+            ('Delhi East', _compile_patterns(['*NOIDA*', '10G-G-NOIDA-*', 'GIGABITETHERNET*', '10GE*'])),
+        ]
+        cases = [
+            _make_alert(
+                origin='cacti-thold-poller',
+                resource='DECATHLON:GigabitEthernet0/0/11',
+                text='Interface down: 10G-G-NOIDA-SECTOR-62 backbone link',
+            ),
+            _make_alert(
+                origin='OM-TOWER',
+                resource='OM-TOWER:XGigabitEthernet0/0/4',
+                text='Link down towards 10G-G-NOIDA-CORE',
+            ),
+            _make_alert(
+                origin='cacti-thold-poller',
+                resource='MALAKPUR:10GE1/0/1',
+                text='10G-G-NOIDA-EAST flapping',
+                attributes={'cactiHost': '10G-G-NOIDA-EAST'},
+            ),
+        ]
+        for alert in cases:
+            matched = match_tags_for_alert(alert, rules=rules)
+            self.assertEqual(matched, ['Delhi NCR'], msg=f'Unexpected tags for {alert.resource}: {matched}')
+            self.assertNotIn('Delhi East', matched)
 
     def test_group_field_is_not_matched_as_hostname(self):
         rules = [
@@ -99,20 +140,67 @@ class TagMatcherTestCase(unittest.TestCase):
         alert = _make_alert(origin='DMART', resource='DMART:eth0', group='High/Low')
         self.assertEqual(match_tags_for_alert(alert, rules=rules), [])
 
-    def test_apply_tag_rules_deduplicates(self):
+    def test_apply_tag_rules_deduplicates_and_prunes_stale_managed(self):
         mock_defs = [
-            SimpleNamespace(name='Delhi NCR', match_patterns=['DMART']),
-            SimpleNamespace(name='Delhi East', match_patterns=['MAR', 'ART', 'DM']),
+            SimpleNamespace(name='Delhi NCR', match_patterns=['DECATHLON', 'DMART']),
+            SimpleNamespace(name='Delhi East', match_patterns=['*NOIDA*', 'MAR', 'ART', 'DM']),
         ]
-        alert = _make_alert(
+        alert_dedup = _make_alert(
             origin='DMART',
             resource='DMART:XGigabitEthernet0/0/3',
             tags=['delhi ncr'],
         )
         with patch('alerta.utils.tag_matcher.db.get_tag_definitions', return_value=mock_defs):
-            added = apply_tag_rules_to_alert(alert)
+            added = apply_tag_rules_to_alert(alert_dedup)
         self.assertEqual(added, [])
-        self.assertEqual(alert.tags, ['delhi ncr'])
+        self.assertEqual(alert_dedup.tags, ['delhi ncr'])
+
+        alert_stale = _make_alert(
+            origin='cacti-thold-poller',
+            resource='DECATHLON:GigabitEthernet0/0/11',
+            text='10G-G-NOIDA-SECTOR-62',
+            tags=['manual-vip', 'Delhi East', 'Delhi NCR'],
+        )
+        with patch('alerta.utils.tag_matcher.db.get_tag_definitions', return_value=mock_defs):
+            apply_tag_rules_to_alert(alert_stale, prune_managed=True)
+        self.assertEqual(alert_stale.tags, ['manual-vip', 'Delhi NCR'])
+
+    def test_reapply_tag_rules_prunes_stale_managed_tags_and_preserves_manual(self):
+        mock_defs = [
+            SimpleNamespace(name='Delhi NCR', match_patterns=['DECATHLON', 'OM-TOWER', 'MALAKPUR']),
+            SimpleNamespace(name='Delhi East', match_patterns=['*NOIDA*', 'EAST-*']),
+        ]
+        mock_alerts = [
+            _make_alert(
+                alert_id='id-decathlon',
+                origin='cacti-thold-poller',
+                resource='DECATHLON:GigabitEthernet0/0/11',
+                text='10G-G-NOIDA-S1',
+                tags=['Delhi East', 'Delhi NCR'],
+            ),
+            _make_alert(
+                alert_id='id-om-tower',
+                origin='OM-TOWER',
+                resource='OM-TOWER:XGigabitEthernet0/0/4',
+                tags=['Delhi East', 'Delhi NCR', 'vip-link'],
+            ),
+            _make_alert(
+                alert_id='id-malakpur',
+                origin='cacti-thold-poller',
+                resource='MALAKPUR:10GE1/0/1',
+                tags=['Delhi NCR'],
+            ),
+        ]
+        with patch('alerta.utils.tag_matcher.db.get_tag_definitions', return_value=mock_defs), \
+             patch('alerta.utils.tag_matcher.db.get_alerts_for_tag_reapply', return_value=mock_alerts), \
+             patch('alerta.utils.tag_matcher.db.replace_tags_on_alerts', return_value=2) as mock_replace:
+            updated = reapply_tag_rules()
+
+        self.assertEqual(updated, 2)
+        mock_replace.assert_called_once_with([
+            ('id-decathlon', ['Delhi NCR']),
+            ('id-om-tower', ['vip-link', 'Delhi NCR']),
+        ])
 
 
 if __name__ == '__main__':

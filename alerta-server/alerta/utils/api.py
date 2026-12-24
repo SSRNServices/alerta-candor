@@ -86,6 +86,16 @@ def process_alert(alert: Alert) -> Alert:
         except Exception as e:
             raise ApiError(str(e))
 
+        # Reconcile tags after dedup/correlate so stale managed regional tags
+        # persisted in DB are pruned while manual non-managed tags remain intact.
+        try:
+            before_tags = list(alert.tags or [])
+            apply_tag_rules_to_alert(alert, prune_managed=True)
+            if list(alert.tags or []) != before_tags:
+                alert.update_tags(alert.tags)
+        except Exception as e:
+            logging.error(f'Error while reconciling automatic tag match rules: {str(e)}')
+
         wanted_plugins, wanted_config = plugins.routing(alert)
 
         alert_was_updated: bool = False

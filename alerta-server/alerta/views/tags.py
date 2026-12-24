@@ -196,7 +196,7 @@ def create_managed_tag():
 
     updated_alerts = 0
     if apply_to_existing and match_patterns:
-        updated_alerts = reapply_tag_rules(only_tag_name=row.name)
+        updated_alerts = reapply_tag_rules()
 
     counts, _ = _get_live_tag_counts()
 
@@ -275,7 +275,7 @@ def update_managed_tag(tag_name):
 
     updated_alerts = 0
     if apply_to_existing and match_patterns:
-        updated_alerts = reapply_tag_rules(only_tag_name=row.name)
+        updated_alerts = reapply_tag_rules()
 
     counts, _ = _get_live_tag_counts()
 

@@ -2,7 +2,7 @@ import fnmatch
 import logging
 import threading
 import time
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, List, Optional, Set, Tuple
 
 from alerta.app import db
 
@@ -13,16 +13,14 @@ _cache_lock = threading.Lock()
 _cached_rules: List[Tuple[str, List[Tuple[str, bool]]]] = []
 _cached_at: float = 0.0
 
-_ATTRIBUTE_KEYS = (
+_GENERIC_ORIGINS = {
+    'cacti-thold-poller',
+}
+
+_IP_ATTRIBUTE_KEYS = (
     'ip',
     'sourceIp',
     'source_ip',
-    'host',
-    'hostname',
-    'cactiHost',
-    'device',
-    'olt',
-    'pop',
 )
 
 
@@ -40,7 +38,7 @@ def _compile_patterns(patterns: Any) -> List[Tuple[str, bool]]:
     for raw in patterns:
         if not isinstance(raw, str):
             continue
-        pat = raw.strip().lower()
+        pat = raw.strip().upper()
         if not pat:
             continue
         has_wildcard = ('*' in pat) or ('?' in pat)
@@ -76,9 +74,37 @@ def load_tag_rules(force: bool = False) -> List[Tuple[str, List[Tuple[str, bool]
         return list(rules)
 
 
+def get_managed_tag_names(
+    rules: Optional[List[Tuple[str, List[Tuple[str, bool]]]]] = None,
+    force: bool = False,
+) -> Set[str]:
+    active_rules = load_tag_rules(force=force) if rules is None else rules
+    return {name.lower() for name, patterns in active_rules if name and patterns}
+
+
+def extract_canonical_hostname(alert: Any) -> str:
+    """Return the single canonical device hostname for an alert.
+
+    Uses alert.origin when present and not a generic poller name; otherwise
+    extracts the host prefix before ':' from alert.resource.
+    Never inspects alert.text or interface suffixes after ':'.
+    """
+    origin = str(getattr(alert, 'origin', None) or '').strip()
+    if origin and origin.lower() not in _GENERIC_ORIGINS:
+        return origin
+
+    resource = str(getattr(alert, 'resource', None) or '').strip()
+    if resource:
+        if ':' in resource:
+            return resource.split(':', 1)[0].strip()
+        return resource
+
+    return ''
+
+
 def _extract_candidates(alert: Any) -> List[str]:
     candidates: List[str] = []
-    seen = set()
+    seen: Set[str] = set()
 
     def add(val: Any) -> None:
         if val is None:
@@ -90,22 +116,18 @@ def _extract_candidates(alert: Any) -> List[str]:
         s = str(val).strip()
         if not s:
             return
-        low = s.lower()
-        if low not in seen:
-            seen.add(low)
-            candidates.append(low)
+        upper = s.upper()
+        if upper not in seen:
+            seen.add(upper)
+            candidates.append(upper)
 
-    origin = getattr(alert, 'origin', None)
-    resource = getattr(alert, 'resource', None)
+    hostname = extract_canonical_hostname(alert)
+    add(hostname)
+
+    # Also allow matching optional IP attributes for IP/wildcard rules
     attributes = getattr(alert, 'attributes', None)
-
-    add(origin)
-    add(resource)
-    if isinstance(resource, str) and ':' in resource:
-        add(resource.split(':', 1)[0])
-
     if isinstance(attributes, dict):
-        for key in _ATTRIBUTE_KEYS:
+        for key in _IP_ATTRIBUTE_KEYS:
             if key in attributes:
                 add(attributes[key])
 
@@ -143,15 +165,66 @@ def match_tags_for_alert(
     return matched
 
 
-def apply_tag_rules_to_alert(alert: Any) -> List[str]:
-    matched = match_tags_for_alert(alert)
-    if not matched:
+def reconcile_tags(
+    existing_tags: Any,
+    matched_tags: List[str],
+    managed_names_lower: Set[str],
+    preserve_existing_casing: bool = False,
+) -> List[str]:
+    """Preserve non-managed manual tags and replace managed tags with fresh matches."""
+    existing = list(existing_tags or [])
+    result: List[str] = []
+    seen_lower: Set[str] = set()
+
+    matched_lower = {t.lower() for t in matched_tags}
+
+    for tag in existing:
+        if tag is None:
+            continue
+        tag_str = str(tag)
+        low = tag_str.lower()
+        if low in managed_names_lower:
+            # Drop stale managed tags; keep matched tag casing only if requested
+            if preserve_existing_casing and low in matched_lower and low not in seen_lower:
+                result.append(tag_str)
+                seen_lower.add(low)
+            continue
+        if low not in seen_lower:
+            result.append(tag_str)
+            seen_lower.add(low)
+
+    for tag_name in matched_tags:
+        low = tag_name.lower()
+        if low not in seen_lower:
+            result.append(tag_name)
+            seen_lower.add(low)
+
+    return result
+
+
+def apply_tag_rules_to_alert(alert: Any, prune_managed: bool = True) -> List[str]:
+    rules = load_tag_rules()
+    if not rules:
         return []
 
+    matched = match_tags_for_alert(alert, rules=rules)
     existing = list(getattr(alert, 'tags', None) or [])
     existing_lower = {str(t).lower() for t in existing}
-    added: List[str] = []
 
+    if prune_managed:
+        managed_lower = get_managed_tag_names(rules=rules)
+        reconciled = reconcile_tags(
+            existing_tags=existing,
+            matched_tags=matched,
+            managed_names_lower=managed_lower,
+            preserve_existing_casing=True,
+        )
+        added = [t for t in reconciled if t.lower() not in existing_lower]
+        if reconciled != existing:
+            alert.tags = reconciled
+        return added
+
+    added = []
     for tag_name in matched:
         if tag_name.lower() not in existing_lower:
             existing.append(tag_name)
@@ -164,27 +237,31 @@ def apply_tag_rules_to_alert(alert: Any) -> List[str]:
 
 
 def reapply_tag_rules(only_tag_name: Optional[str] = None) -> int:
-    rules = load_tag_rules(force=True)
+    all_rules = load_tag_rules(force=True)
     if only_tag_name:
         target = only_tag_name.lower()
-        rules = [(name, pats) for name, pats in rules if name.lower() == target]
-
-    if not rules:
-        return 0
+        target_rules = [(name, pats) for name, pats in all_rules if name.lower() == target]
+        managed_lower = {target}
+    else:
+        target_rules = all_rules
+        managed_lower = get_managed_tag_names(rules=all_rules)
 
     rows = db.get_alerts_for_tag_reapply() or []
     updates: List[Tuple[str, List[str]]] = []
 
     for row in rows:
-        matched = match_tags_for_alert(row, rules=rules)
-        if not matched:
-            continue
-        existing_lower = {str(t).lower() for t in (getattr(row, 'tags', None) or [])}
-        new_tags = [t for t in matched if t.lower() not in existing_lower]
-        if new_tags:
+        existing = list(getattr(row, 'tags', None) or [])
+        matched = match_tags_for_alert(row, rules=target_rules)
+        new_tags = reconcile_tags(
+            existing_tags=existing,
+            matched_tags=matched,
+            managed_names_lower=managed_lower,
+            preserve_existing_casing=False,
+        )
+        if new_tags != existing:
             updates.append((row.id, new_tags))
 
     if not updates:
         return 0
 
-    return db.append_tags_to_alerts(updates)
+    return db.replace_tags_on_alerts(updates)

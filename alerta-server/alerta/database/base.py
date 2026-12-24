@@ -544,6 +544,9 @@ class Database(Base):
     def append_tags_to_alerts(self, updates):
         raise NotImplementedError
 
+    def replace_tags_on_alerts(self, updates):
+        raise NotImplementedError
+
     # HOUSEKEEPING
 
     def get_expired(self, expired_threshold, info_threshold):
